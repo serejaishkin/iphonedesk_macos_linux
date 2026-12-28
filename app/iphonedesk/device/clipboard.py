@@ -3,10 +3,14 @@
 import asyncio
 import contextlib
 import time
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 
-import win32clipboard as winclip
+if sys.platform == "win32":
+    import win32clipboard as winclip
+else:
+    winclip = None
 from pymobiledevice3.remote.core_device.pasteboard_service import (
     PASTEBOARD_CHANGED_NOTIFICATION,
     POLICY_ALL_PROMISED,
@@ -153,6 +157,8 @@ async def make_copy(snapshot, scope, sequence, started):
 
 def publish(copy, hwnd):
     """A more recent Windows copy wins, including changes during decoding or a busy clipboard."""
+    if winclip is None:
+        return False
     exclude = winclip.RegisterClipboardFormat("ExcludeClipboardContentFromMonitorProcessing")
     png = winclip.RegisterClipboardFormat("PNG") if copy.png else None
     if not exclude or not (copy.text or copy.dib):
@@ -176,7 +182,7 @@ def publish(copy, hwnd):
 
 def publish_screenshot(data: bytes, hwnd: int, sequence: int, valid: Callable[[], bool]) -> bool:
     """Decode once on the save worker and keep the clipboard sequence from the capture request."""
-    if not sequence:
+    if winclip is None or not sequence:
         return False
     image = decoded_image(data, b"png")
     if not image:
@@ -232,7 +238,7 @@ class Receiver:
             self.ready.set()
 
     async def read(self, scope, *, baseline=False):
-        if self.scope() != scope or scope is None:
+        if winclip is None or self.scope() != scope or scope is None:
             return
         started = time.monotonic()
         sequence = 0 if baseline else winclip.GetClipboardSequenceNumber()

@@ -1,10 +1,14 @@
 """Per-share media controls. Nothing records or plays sound at startup."""
 
 import time
+import sys
 from dataclasses import replace
 from pathlib import Path
 
-import win32clipboard as winclip
+if sys.platform == "win32":
+    import win32clipboard as winclip
+else:
+    winclip = None
 from PySide6.QtCore import QObject, QSettings, QStandardPaths, Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QFileDialog, QLabel, QMessageBox
@@ -57,7 +61,7 @@ class MediaControls(QObject):
         self.engine.auto_reconnect = win.settings.value("autoReconnect", False, type=bool) is True
         self.home_bar = win.settings.value("homeBarClick", False, type=bool) is True
         saved = win.settings.value("copyScreenshots", False)
-        self.copy_screenshots = saved is True or saved == "true"
+        self.copy_screenshots = winclip is not None and (saved is True or saved == "true")
         self.sync_capture_tip()
         self.options = Options()
         self.state = State()
@@ -195,6 +199,9 @@ class MediaControls(QObject):
             control.setToolTip(self.win.ui(tip))
 
     def set_copy_screenshots(self, enabled):
+        if winclip is None:
+            self.win.toast("Копирование снимка в буфер обмена пока доступно только в Windows.")
+            return
         self.copy_screenshots = enabled
         self.sync_capture_tip()
         self.win.settings.setValue("copyScreenshots", enabled)
@@ -241,7 +248,7 @@ class MediaControls(QObject):
         if not self.engine.current(gen) or self.win.closing:
             return
         folder = self.save_folder(action) if enabled and action in ("png", "record") else None
-        if enabled and action == "png" and self.copy_screenshots:
+        if enabled and action == "png" and self.copy_screenshots and winclip is not None:
             # Snapshot the sequence on click, before waiting for the phone or decoding the image.
             try:
                 sequence = winclip.GetClipboardSequenceNumber()
@@ -349,7 +356,8 @@ class MediaControls(QObject):
     def add_capture_settings(self, settings, live):
         ui = self.win.ui
         box = settings.addMenu(ui("캡처 및 녹화"))
-        check(box, ui("캡처 시 클립보드에 복사"), self.copy_screenshots, self.set_copy_screenshots)
+        copy_action = check(box, ui("캡처 시 클립보드에 복사"), self.copy_screenshots, self.set_copy_screenshots)
+        copy_action.setEnabled(winclip is not None)
         box.addSeparator()
         photo, video = self.save_folder("png"), self.save_folder("record")
         local = capture_folder(existing=True)
