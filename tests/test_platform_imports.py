@@ -32,8 +32,8 @@ class PlatformImportTests(unittest.TestCase):
             Path("/var/tmp/data/iPhoneDesk"),
         )
         self.assertEqual(
-            local_data_dir("win32", {"LOCALAPPDATA": "C:/Users/test/AppData/Local"}, home),
-            Path("C:/Users/test/AppData/Local/iPhoneDesk"),
+            local_data_dir("win32", {"LOCALAPPDATA": "/mock/Users/test/AppData/Local"}, home),
+            Path("/mock/Users/test/AppData/Local/iPhoneDesk"),
         )
 
     def test_desk_module_imports_without_windows_shell(self):
