@@ -7,9 +7,12 @@ PySide6 interface and limits the preview to **USB connections**.
 
 - The shared Qt interface is retained; no macOS-specific UI rewrite.
 - USB device discovery and the existing iPhone connection path are exposed.
-- Wi-Fi enrollment, Wi-Fi reconnect and the Wi-Fi management menu are hidden.
-- The Windows DPAPI-backed Wi-Fi identity format is not replaced with an insecure
-  plaintext file or a guessed Keychain implementation.
+- Wi-Fi enrollment and reconnect are enabled through the macOS Keychain adapter.
+  This is source-level support and still requires real-device validation.
+- Wi-Fi identity blobs are encrypted with ChaCha20-Poly1305. The per-user
+  encryption key is stored as a generic password in the macOS login Keychain;
+  encrypted blobs remain files so the existing atomic publication and recovery
+  journal are preserved. No plaintext fallback is provided.
 - When the macOS app loses foreground status, the active share is stopped. This is
   intentionally conservative: switching to another app also stops sharing. The
   guard stops sharing when Qt reports that the app is inactive. Whether every
@@ -42,7 +45,7 @@ source-level preview foundation, not a release that is ready to install.
 
 ## Why USB first
 
-The existing Windows edition protects its Wi-Fi pairing material with DPAPI.
-macOS cannot read those records, and silently weakening that protection would be
-the wrong trade-off. USB is the smallest useful first milestone while a proper
-Keychain-backed storage adapter is designed and reviewed.
+Windows continues to use DPAPI. macOS uses a separate Keychain-held encryption key;
+Windows DPAPI blobs are intentionally not portable to macOS. Existing registrations
+must be enrolled again on the Mac. The adapter has not yet been exercised on a
+real login Keychain and must be validated before treating Wi-Fi as release-ready.

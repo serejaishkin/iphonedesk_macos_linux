@@ -7,8 +7,8 @@ from pathlib import Path
 
 VERSION = "3.0.2"
 APP_NAME = "iPhoneDesk"
-# Wi-Fi enrollment still uses Windows DPAPI. Other platforms stay USB-only.
-WIFI_ENROLLMENT_SUPPORTED = sys.platform == "win32"
+# Wi-Fi records use DPAPI on Windows and the login Keychain on macOS.
+WIFI_ENROLLMENT_SUPPORTED = sys.platform in {"win32", "darwin"}
 LAUNCHER = APP_NAME + ".exe"
 LEGACY_LAUNCHER = "iPhone Desk.exe"
 ROOT = Path(__file__).resolve().parent
@@ -53,6 +53,8 @@ APP_MODULES = (
     "iphonedesk.platform",
     "iphonedesk.platform.windows",
     "iphonedesk.platform.windows.dpapi",
+    "iphonedesk.platform.macos",
+    "iphonedesk.platform.macos.keychain",
     "iphonedesk.metrics",
     "iphonedesk.recovery",
     "iphonedesk.ui.chat",

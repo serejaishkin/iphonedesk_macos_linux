@@ -2,10 +2,14 @@
 
 import plistlib
 import re
+import sys
 from stat import S_ISREG
 from uuid import uuid4
 
-from iphonedesk.platform.windows.dpapi import SecureStorageError, protect, unprotect
+if sys.platform == "darwin":
+    from iphonedesk.platform.macos.keychain import SecureStorageError, protect, unprotect
+else:
+    from iphonedesk.platform.windows.dpapi import SecureStorageError, protect, unprotect
 from cryptography.exceptions import InvalidSignature, InvalidTag
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
@@ -31,14 +35,14 @@ MISSING = "Wi-Fi 기기를 확인하려면 케이블 없이 다시 등록하거�
 MISMATCH = "등록한 iPhone의 서명을 확인할 수 없어 Wi-Fi 연결을 중단했습니다."
 SAVE_FAILED = "이 PC에 Wi-Fi 등록 정보를 저장하지 못했습니다."
 _LABEL = "iPhoneDesk Wi-Fi v1"
-_NO_UI = 1  # CRYPTPROTECT_UI_FORBIDDEN. Do not use CRYPTPROTECT_LOCAL_MACHINE.
 MAX_RECORD = 16 * 1024
 
 
 def record_path(directory, digest):
     if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
         raise NotReady(MISSING, code=Code.PAIRING)
-    return directory / f"wifi-{digest}.dpapi"
+    suffix = ".keychain" if sys.platform == "darwin" else ".dpapi"
+    return directory / f"wifi-{digest}{suffix}"
 
 
 def _validate(record, digest):
@@ -105,7 +109,6 @@ def save_usb(directory, serial, sealed, *, check=None):
     """Only explicit setup on the trusted USB channel can replace an existing record."""
     digest = device_hash(serial)
     try:
-        # Validate before the atomic replacement so a failed renewal keeps the working key.
         _unseal(sealed, digest)
     except (ValueError, TypeError, KeyError, plistlib.InvalidFileException, SecureStorageError):
         raise NotReady(SAVE_FAILED, code=Code.PAIRING) from None
@@ -135,13 +138,10 @@ class PairingHost(PairableHost):
     peer_key = None
 
     def save_pair_record(self):
-        # PairingHost is published only by the reviewed, transactional path in pairing.py.
         raise PairingError("An explicit Wi-Fi enrollment is required")
 
     def decode_tlv(self, components):
         fields = super().decode_tlv(components)
-        # In the pinned library the final decode is the authenticated M5 plaintext.
-        # Reset at every decode so an outer message can never provide a fallback key.
         self.peer_key = None
         if Field.INFO in fields and Field.STATE not in fields:
             self.peer_key = _peer_key(fields)
@@ -149,11 +149,8 @@ class PairingHost(PairableHost):
 
     def sealed_record(self):
         return seal(
-            self.peer_device.udid,
-            self.host_info.identifier,
-            self.ed25519_private_key,
-            self.peer_key,
-            self.peer_device.alt_irk,
+            self.peer_device.udid, self.host_info.identifier,
+            self.ed25519_private_key, self.peer_key, self.peer_device.alt_irk,
         )
 
 
@@ -168,22 +165,17 @@ class USBPairing(RemotePairingLockdownService):
 
     @property
     def pair_record(self):
-        # This enrollment uses a new host identifier. The library must not reuse another host's key.
         return None
 
     async def _save_pair_record_on_peer(self):
-        # The pinned library already authenticated and decrypted the M6 identity on lockdown.
         components = await super()._save_pair_record_on_peer()
         self.peer_key = _peer_key(self.decode_tlv(components))
         return components
 
     def save_pair_record(self):
         self.sealed_record = seal(
-            self.remote_identifier,
-            self.identifier,
-            self.ed25519_private_key,
-            self.peer_key,
-            self.peer_alt_irk,
+            self.remote_identifier, self.identifier, self.ed25519_private_key,
+            self.peer_key, self.peer_alt_irk,
         )
 
 
@@ -195,7 +187,6 @@ def _decode(data):
     if not isinstance(data, bytes) or not 0 < len(data) <= 4096:
         raise ValueError
     components = TLV.parse(data)
-    # The library parser otherwise tolerates a truncated trailing TLV.
     if TLV.build(components) != data:
         raise ValueError
     fields = RemotePairingTunnelService.decode_tlv(components)
@@ -213,12 +204,12 @@ def _verify_peer(response, ephemeral, pinned):
         peer = data[Field.PUBLIC_KEY]
         secret = ephemeral.exchange(X25519PublicKey.from_public_bytes(peer))
         key = HKDF(
-            algorithm=hashes.SHA512(),
-            length=32,
-            salt=b"Pair-Verify-Encrypt-Salt",
-            info=b"Pair-Verify-Encrypt-Info",
+            algorithm=hashes.SHA512(), length=32,
+            salt=b"Pair-Verify-Encrypt-Salt", info=b"Pair-Verify-Encrypt-Info",
         ).derive(secret)
-        proof = _decode(ChaCha20Poly1305(key).decrypt(b"\0\0\0\0PV-Msg02", data[Field.ENCRYPTED_DATA], b""))
+        proof = _decode(ChaCha20Poly1305(key).decrypt(
+            b"\0\0\0\0PV-Msg02", data[Field.ENCRYPTED_DATA], b""
+        ))
         identifier = proof[Field.IDENTIFIER]
         if not identifier or len(identifier) > 256:
             raise ValueError
