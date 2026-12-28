@@ -5,7 +5,8 @@ import re
 from stat import S_ISREG
 from uuid import uuid4
 
-from iphonedesk.platform.windows.dpapi import SecureStorageError, protect, unprotect
+import pywintypes
+import win32crypt
 from cryptography.exceptions import InvalidSignature, InvalidTag
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
@@ -73,15 +74,15 @@ def seal(serial, host, private_key, peer_key, irk):
     try:
         _validate(record, digest)
         raw = plistlib.dumps(record, fmt=plistlib.FMT_BINARY)
-        return protect(raw, _LABEL, bytes.fromhex(digest))
-    except (ValueError, TypeError, SecureStorageError):
+        return win32crypt.CryptProtectData(raw, _LABEL, bytes.fromhex(digest), None, None, _NO_UI)
+    except (ValueError, TypeError, pywintypes.error):
         raise NotReady(SAVE_FAILED, code=Code.PAIRING) from None
 
 
 def _unseal(data, digest):
     if not isinstance(data, bytes) or not 0 < len(data) <= MAX_RECORD:
         raise ValueError
-    label, raw = unprotect(data, bytes.fromhex(digest))
+    label, raw = win32crypt.CryptUnprotectData(data, bytes.fromhex(digest), None, None, _NO_UI)
     if label != _LABEL:
         raise ValueError
     record = plistlib.loads(raw, fmt=plistlib.FMT_BINARY)
@@ -97,7 +98,7 @@ def load(directory, digest):
             raise ValueError
         with path.open("rb") as src:
             return _unseal(src.read(MAX_RECORD + 1), digest)
-    except (OSError, ValueError, TypeError, KeyError, plistlib.InvalidFileException, SecureStorageError):
+    except (OSError, ValueError, TypeError, KeyError, plistlib.InvalidFileException, pywintypes.error):
         raise NotReady(MISSING, code=Code.PAIRING) from None
 
 
@@ -107,7 +108,7 @@ def save_usb(directory, serial, sealed, *, check=None):
     try:
         # Validate before the atomic replacement so a failed renewal keeps the working key.
         _unseal(sealed, digest)
-    except (ValueError, TypeError, KeyError, plistlib.InvalidFileException, SecureStorageError):
+    except (ValueError, TypeError, KeyError, plistlib.InvalidFileException, pywintypes.error):
         raise NotReady(SAVE_FAILED, code=Code.PAIRING) from None
     path = record_path(directory, digest)
     directory.mkdir(parents=True, exist_ok=True)

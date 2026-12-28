@@ -9,7 +9,6 @@ from PySide6.QtWidgets import QApplication
 
 from iphonedesk import updates
 from iphonedesk.engine import Engine
-from iphonedesk.ui import taskbar
 from iphonedesk.ui.media import title
 from iphonedesk.ui.style import icon
 from iphonedesk.ui.window import Window
@@ -28,31 +27,33 @@ def main():
 
 
 def run_window(*, local_stats_port=None):
-    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(taskbar.APP_ID)
-    user32 = ctypes.windll.user32
-    kernel = ctypes.windll.kernel32
-    kernel.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
-    kernel.CreateMutexW.restype = ctypes.c_void_p
-    mutex = kernel.CreateMutexW(None, False, "Local\\iPhoneDeskLocalUsbWindow")
-    if mutex and kernel.GetLastError() == 183:
-        user32.FindWindowW.restype = ctypes.c_void_p
-        prev = None
-        for flags in range(4):
-            prev = user32.FindWindowW(None, title(flags & 1, flags & 2))
+    if sys.platform == "win32":
+        from iphonedesk.ui import taskbar
+
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(taskbar.APP_ID)
+        user32 = ctypes.windll.user32
+        kernel = ctypes.windll.kernel32
+        kernel.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
+        kernel.CreateMutexW.restype = ctypes.c_void_p
+        mutex = kernel.CreateMutexW(None, False, "Local\\iPhoneDeskLocalUsbWindow")
+        if mutex and kernel.GetLastError() == 183:
+            user32.FindWindowW.restype = ctypes.c_void_p
+            prev = None
+            for flags in range(4):
+                prev = user32.FindWindowW(None, title(flags & 1, flags & 2))
+                if prev:
+                    break
             if prev:
-                break
-        if prev:
-            hwnd = ctypes.c_void_p(prev)
-            # Let Qt restore its own hidden widget. Older versions only understand SW_RESTORE.
-            handled = ctypes.c_size_t()
-            if taskbar.RESTORE_MESSAGE:
-                user32.SendMessageTimeoutW(
-                    hwnd, taskbar.RESTORE_MESSAGE, 0, 0, 2, 1000, ctypes.byref(handled)
-                )
-            if not handled.value:
-                user32.ShowWindow(hwnd, 9)
-            user32.SetForegroundWindow(hwnd)
-        return
+                hwnd = ctypes.c_void_p(prev)
+                handled = ctypes.c_size_t()
+                if taskbar.RESTORE_MESSAGE:
+                    user32.SendMessageTimeoutW(
+                        hwnd, taskbar.RESTORE_MESSAGE, 0, 0, 2, 1000, ctypes.byref(handled)
+                    )
+                if not handled.value:
+                    user32.ShowWindow(hwnd, 9)
+                user32.SetForegroundWindow(hwnd)
+            return
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     app.setApplicationVersion(VERSION)
@@ -75,11 +76,11 @@ def run_window(*, local_stats_port=None):
         w.install_tray()
     w.show()
     w.monitor_session()
-    dark = ctypes.c_int(1)
-    ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(int(w.winId())), 20, ctypes.byref(dark), 4)
-    # Opt into native rounded corners where DWM supports them.
-    corners = ctypes.c_int(2)
-    ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(int(w.winId())), 33, ctypes.byref(corners), 4)
+    if sys.platform == "win32":
+        dark = ctypes.c_int(1)
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(int(w.winId())), 20, ctypes.byref(dark), 4)
+        corners = ctypes.c_int(2)
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(int(w.winId())), 33, ctypes.byref(corners), 4)
     engine.thread.start()
     app.exec()
     if not engine.closing:

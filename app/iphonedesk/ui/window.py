@@ -817,9 +817,8 @@ class Window(QWidget):
         self.view.update()
 
     def toggle_pin(self):
-        ctypes.windll.user32.SetWindowPos(
-            ctypes.c_void_p(int(self.winId())), -1 if self.pin.isChecked() else -2, 0, 0, 0, 0, 0x13
-        )
+        self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, self.pin.isChecked())
+        self.show()
 
     def compose(self):
         if not self.engine.running or self.engine.view_only or self.engine.paused:
@@ -1329,7 +1328,9 @@ class Window(QWidget):
             user32.SetWindowPos(hwnd, None, 0, 0, 0, 0, flags)
 
     def monitor_session(self):
-        # Register only for this Windows user's session while this window exists.
+        # WTS notifications are a Windows-only security integration.
+        if QApplication.platformName() != "windows":
+            return
         if self.wts or self.closing:
             return
         try:
@@ -1356,6 +1357,8 @@ class Window(QWidget):
             self.chat.suspend()
 
     def nativeEvent(self, etype, msg):
+        if QApplication.platformName() != "windows":
+            return super().nativeEvent(etype, msg)
         event = wintypes.MSG.from_address(int(msg))
         if taskbar.RESTORE_MESSAGE and event.message == taskbar.RESTORE_MESSAGE:
             self.restore_window()
