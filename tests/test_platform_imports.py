@@ -2,6 +2,9 @@
 import importlib
 import sys
 import unittest
+from pathlib import Path
+
+from support import local_data_dir
 from unittest.mock import patch
 
 class PlatformImportTests(unittest.TestCase):
@@ -13,6 +16,25 @@ class PlatformImportTests(unittest.TestCase):
             module = importlib.import_module("iphonedesk.ui.taskbar")
             self.assertEqual(module.RESTORE_MESSAGE, 0)
             self.assertTrue(callable(module.WindowIdentity))
+
+    def test_platform_data_directories_follow_os_conventions(self):
+        home = Path("/home/tester")
+        self.assertEqual(
+            local_data_dir("darwin", {}, home),
+            home / "Library" / "Application Support" / "iPhoneDesk",
+        )
+        self.assertEqual(
+            local_data_dir("linux", {}, home),
+            home / ".local" / "share" / "iPhoneDesk",
+        )
+        self.assertEqual(
+            local_data_dir("linux", {"XDG_DATA_HOME": "/var/tmp/data"}, home),
+            Path("/var/tmp/data/iPhoneDesk"),
+        )
+        self.assertEqual(
+            local_data_dir("win32", {"LOCALAPPDATA": "C:/Users/test/AppData/Local"}, home),
+            Path("C:/Users/test/AppData/Local/iPhoneDesk"),
+        )
 
     def test_desk_module_imports_without_windows_shell(self):
         if sys.platform == "win32":

@@ -20,13 +20,13 @@ SAMPLE = bytes.fromhex(
 
 
 def check_platform():
-    if sys.platform != "win32" or sys.version_info[:2] != (3, 13) or struct.calcsize("P") != 8:
-        raise RuntimeError("Windows x64 with Python 3.13 required")
+    if sys.platform not in {"win32", "darwin", "linux"} or sys.version_info[:2] != (3, 13) or struct.calcsize("P") != 8:
+        raise RuntimeError("Supported OS with 64-bit Python 3.13 required")
     if PORTABLE:
         root = ROOT.parent
         if not sys.flags.isolated or any(not Path(path).resolve().is_relative_to(root) for path in sys.path):
             raise RuntimeError("Unexpected import path")
-    return "3.13 x64"
+    return f"{sys.platform} / Python 3.13 x64"
 
 
 def check_packages():

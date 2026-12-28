@@ -94,16 +94,30 @@ def portable_layout(root, runtime):
     )
 
 
-def local_data_dir():
-    base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+def local_data_dir(platform=None, environ=None, home=None):
+    """Return the per-user data directory without assuming a Windows profile."""
+    platform = sys.platform if platform is None else platform
+    environ = os.environ if environ is None else environ
+    home = Path.home() if home is None else Path(home)
+    if platform == "win32":
+        base = Path(environ.get("LOCALAPPDATA") or home / "AppData" / "Local")
+    elif platform == "darwin":
+        base = home / "Library" / "Application Support"
+    elif platform.startswith("linux"):
+        configured = environ.get("XDG_DATA_HOME")
+        base = Path(configured) if configured else home / ".local" / "share"
+    else:
+        raise RuntimeError("Unsupported operating system")
     if not base.is_absolute():
-        raise RuntimeError("No local Windows profile")
-    return base / "iPhoneDesk"
+        raise RuntimeError("No absolute per-user data directory")
+    return base / APP_NAME
 
 
 def state_dir(root, portable):
-    # Source checkouts keep device registrations and preferences beside .venv.
-    return local_data_dir() if portable else root.parent
+    # Keep existing checkout data in the repository. Packaged installs use OS conventions.
+    if not portable and (root.parent / ".git").exists():
+        return root.parent
+    return local_data_dir()
 
 
 PORTABLE = portable_layout(ROOT, Path(sys.executable).resolve().parent)
@@ -124,17 +138,34 @@ def package_name(name):
 
 def dependencies(path=REQUIREMENTS):
     packages = {}
+    from packaging.requirements import Requirement
+
     for line in path.read_text(encoding="ascii").splitlines():
         if not line.strip() or line.startswith("#"):
             continue
-        pin, *hashes = line.split()
-        name, version = pin.split("==")
-        name = package_name(name)
+        tokens = line.split()
+        hashes = [token for token in tokens if token.startswith("--hash=")]
+        requirement = " ".join(token for token in tokens if not token.startswith("--hash="))
+        parsed = Requirement(requirement)
+        if parsed.marker and not parsed.marker.evaluate({"sys_platform": sys.platform}):
+            continue
+        name = package_name(parsed.name)
+        specifiers = list(parsed.specifier)
+        if (
+            len(specifiers) != 1
+            or specifiers[0].operator != "=="
+            or specifiers[0].version.endswith(".*")
+        ):
+            raise ValueError(f"Expected one exact version pin for {name}")
+        version = specifiers[0].version
         if not hashes or not all(re.fullmatch(r"--hash=sha256:[a-f0-9]{64}", h) for h in hashes):
             raise ValueError(f"Missing or invalid download hash for {name}")
         if name in packages or not re.fullmatch(r"[a-z0-9-]+", name):
             raise ValueError("Invalid or duplicate package")
         packages[name] = version, {h.split(":")[1] for h in hashes}
-    if not {"pymobiledevice3", "av", "pyside6-essentials", "shiboken6", "pywin32"} <= packages.keys():
+    required = {"pymobiledevice3", "av", "pyside6-essentials", "shiboken6"}
+    if sys.platform == "win32":
+        required.add("pywin32")
+    if not required <= packages.keys():
         raise ValueError("Incomplete dependency list")
     return packages
