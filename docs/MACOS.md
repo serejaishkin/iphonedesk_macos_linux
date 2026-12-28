@@ -1,67 +1,61 @@
-# macOS USB preview
+# macOS preview
 
-This branch is the first macOS adaptation of iPhoneDesk. It preserves the existing
-PySide6 interface and limits the preview to **USB connections**.
+This branch adapts the existing iPhoneDesk client for macOS while preserving its
+PySide6 interface. The current connection path is intended for USB first.
+Wi-Fi enrollment uses the macOS login Keychain adapter but still needs real-device
+validation.
 
-## Current scope
+## Download a self-contained app
 
-- The shared Qt interface is retained; no macOS-specific UI rewrite.
-- USB device discovery and the existing iPhone connection path are exposed.
-- Wi-Fi enrollment and reconnect are enabled through the macOS Keychain adapter.
-  This is source-level support and still requires real-device validation.
-- Wi-Fi identity blobs are encrypted with ChaCha20-Poly1305. The per-user
-  encryption key is stored as a generic password in the macOS login Keychain;
-  encrypted blobs remain files so the existing atomic publication and recovery
-  journal are preserved. No plaintext fallback is provided.
-- Switching to another macOS app does not stop the active share. Qt's inactive
-  application state also occurs during ordinary app switching and is not a
-  reliable screen-lock signal.
-- A native macOS screen-lock observer is not implemented yet. Until it is, stop
-  sharing manually before locking the Mac. The app warns about this when starting
-  a session; do not treat this preview as lock-screen-safe.
+The **macOS app** workflow builds separate bundles for Apple Silicon (arm64) and
+Intel (x86_64). Open the repository's Actions tab, select **macOS app**, and
+download the artifact matching the Mac's processor:
 
-## Run from a source checkout
+- `iPhoneDesk-macos-arm64` — Apple Silicon.
+- `iPhoneDesk-macos-x86_64` — Intel.
 
-Use Python 3.13 with the required dependencies already installed from verified,
-macOS-compatible wheels. The current requirements lock is Windows-oriented and
-is not yet a complete macOS wheel lock. Then launch:
+Each artifact contains a ZIP with `iPhoneDesk.app` and the exact platform-resolved,
+SHA-256-hashed dependency lock used for that build. Extract the ZIP and move the
+app to Applications. This is a development preview: the bundle is not Developer
+ID signed or notarized, so Gatekeeper may show a first-launch warning. Do not
+disable Gatekeeper globally.
+
+The app bundle includes its Python runtime, Qt runtime, PyAV, pymobiledevice3 and
+the other pinned Python dependencies. Python does not need to be installed on the
+target Mac. The build is architecture-specific; do not use the Intel artifact on
+Apple Silicon or vice versa.
+
+## Build locally from source
+
+Use Python 3.13 and install dependencies from a macOS-generated hash lock. Then
+run:
 
 ```sh
 ./tools/run_macos.sh
 ```
 
-The launcher checks the required runtime modules and starts the existing Qt
-client. It does not install packages, change system settings, or request
-administrator privileges. This is a developer launch path, not a signed
-`.app` bundle.
+The general `requirements.txt` remains the shared exact-version dependency input.
+The macOS workflow resolves the platform-compatible wheel files on each runner,
+writes a temporary lock containing their SHA-256 hashes, and installs with
+`pip --require-hashes`. It does not weaken hash verification or modify the
+Windows dependency lock.
 
-## Not a distributable release yet
+## Current limitations
 
-The current dependency lock was created for the Windows build. In particular,
-platform-specific binary wheels for PySide6, PyAV and other native dependencies
-must be added to a macOS-specific hash-locked dependency set before a supported
-installer can be produced. Do not remove hash checking or install arbitrary
-unverified wheels to work around this.
+- These are unsigned development bundles, not notarized public releases.
+- USB discovery, pairing, video, input, and Keychain behavior still need testing
+  against a real iPhone on macOS.
+- The native macOS screen-lock observer is not implemented. Stop sharing manually
+  before locking the Mac.
+- Windows-specific clipboard publishing is not available in this preview.
+- Intel and Apple Silicon are built separately. A universal binary is not claimed.
+- The build workflow proves that packaging completed; it does not prove that the
+  app works with a physical iPhone.
 
-The app has not yet been built or tested on macOS hardware. This branch is a
-source-level preview foundation, not a release that is ready to install.
+## Next release requirements
 
-## Required validation before calling it macOS v1
-
-1. Generate and review a macOS x86_64 and/or arm64 wheel lock for the exact pinned
-   dependency versions. Confirm every selected wheel hash against PyPI metadata.
-2. Run the complete test suite on each target architecture.
-3. Verify usbmuxd discovery, trust prompts, Developer Mode, developer-image mount,
-   video decode, touch, keyboard, clipboard and clean disconnect with a real iPhone.
-4. Implement a native macOS screen-lock observer, then test lock, unlock, fast
-   user switching, sleep and wake.
-5. Validate Keychain-backed Wi-Fi credential protection without changing the
-   atomic registration journal or introducing plaintext staging.
-6. Package, sign and notarize the app; validate first launch and USB permissions.
-
-## Why USB first
-
-Windows continues to use DPAPI. macOS uses a separate Keychain-held encryption key;
-Windows DPAPI blobs are intentionally not portable to macOS. Existing registrations
-must be enrolled again on the Mac. The adapter has not yet been exercised on a
-real login Keychain and must be validated before treating Wi-Fi as release-ready.
+1. Validate launch, USB trust, Developer Mode, developer-image mount, video decode,
+   touch, keyboard, clipboard, and clean disconnect on real Macs and iPhones.
+2. Validate Keychain-backed Wi-Fi credential storage on a real login Keychain.
+3. Add a native lock-screen observer and test sleep/wake and user switching.
+4. Sign with Developer ID, enable hardened runtime, notarize, and verify first launch.

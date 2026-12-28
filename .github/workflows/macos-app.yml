@@ -1,0 +1,67 @@
+name: macOS app
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [macos-v1]
+    paths:
+      - "app/**"
+      - "docs/MACOS.md"
+      - "iPhoneDesk-macos.spec"
+      - "requirements.txt"
+      - "requirements-macos-build.in"
+      - "tools/run_macos.sh"
+      - ".github/workflows/macos-app.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build macOS ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-26
+          - arch: x86_64
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Prepare isolated build environment
+        run: |
+          python -m venv .build/venv
+          .build/venv/bin/python -m pip install --upgrade pip
+          .build/venv/bin/python -m pip install "pip-tools==7.5.2"
+      - name: Resolve platform wheels and generate SHA-256 lock
+        run: |
+          .build/venv/bin/pip-compile \
+            --generate-hashes \
+            --resolver=backtracking \
+            --strip-extras \
+            --output-file .build/requirements-macos.lock \
+            requirements-macos-build.in
+      - name: Install hash-verified dependencies
+        run: |
+          .build/venv/bin/python -m pip install --require-hashes -r .build/requirements-macos.lock
+      - name: Build iPhoneDesk.app
+        run: |
+          .build/venv/bin/pyinstaller --noconfirm --clean iPhoneDesk-macos.spec
+          test -d dist/iPhoneDesk.app/Contents/MacOS
+          ditto -c -k --sequesterRsrc --keepParent dist/iPhoneDesk.app "iPhoneDesk-${{ matrix.arch }}.zip"
+      - name: Upload app bundle and resolved lock
+        uses: actions/upload-artifact@v4
+        with:
+          name: iPhoneDesk-macos-${{ matrix.arch }}
+          path: |
+            iPhoneDesk-${{ matrix.arch }}.zip
+            .build/requirements-macos.lock
+          if-no-files-found: error
+          retention-days: 14
