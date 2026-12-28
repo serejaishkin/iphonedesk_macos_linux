@@ -20,6 +20,20 @@ PySide6 interface and limits the preview to **USB connections**.
   sharing manually before locking the Mac. The app warns about this when starting
   a session; do not treat this preview as lock-screen-safe.
 
+## Run from a source checkout
+
+Use Python 3.13 and install the pinned dependencies from the checkout's
+hash-checked requirements file. Then launch:
+
+```sh
+./tools/run_macos.sh
+```
+
+The launcher checks the required runtime modules and starts the existing Qt
+client. It does not install packages, change system settings, or request
+administrator privileges. This is a developer launch path, not a signed
+`.app` bundle.
+
 ## Not a distributable release yet
 
 The current dependency lock was created for the Windows build. In particular,
