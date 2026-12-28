@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 import time
 import sys
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -18,14 +19,46 @@ from pymobiledevice3.remote.core_device.pasteboard_service import (
     PasteboardService,
 )
 from pymobiledevice3.services.notification_proxy import NotificationProxyService
-from PySide6.QtCore import QBuffer, QByteArray, QIODevice
-from PySide6.QtGui import QImage, QImageReader, QPixmap
+from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QMimeData
+from PySide6.QtGui import QClipboard, QGuiApplication, QImage, QImageReader, QPixmap
 
 from iphonedesk.device.link import MAX_IMAGE, MAX_TEXT, clip_revision, protected_clipboard
 
 TEXT_TYPES = ("public.utf8-plain-text", "public.plain-text", "public.text", "public.url")
 IMAGE_TYPES = {"public.png": b"png", "public.jpeg": b"jpeg"}
 MAX_PIXELS = 24_000_000
+_clipboard_lock = threading.Lock()
+_clipboard_revision = 1
+_clipboard_watched = False
+
+
+def _clipboard_changed(mode):
+    if mode == QClipboard.Mode.Clipboard:
+        global _clipboard_revision
+        with _clipboard_lock:
+            _clipboard_revision += 1
+
+
+def watch_clipboard():
+    """Track external clipboard changes without reading clipboard contents."""
+    global _clipboard_watched
+    if sys.platform != "darwin" or _clipboard_watched:
+        return
+    QGuiApplication.clipboard().changed.connect(_clipboard_changed)
+    _clipboard_watched = True
+
+
+def clipboard_sequence():
+    if winclip is not None:
+        return winclip.GetClipboardSequenceNumber()
+    if sys.platform == "darwin":
+        with _clipboard_lock:
+            return _clipboard_revision
+    return 0
+
+
+def is_busy_error(error):
+    return bool(winclip is not None and isinstance(error, winclip.error) and error.funcname == "OpenClipboard")
 
 
 def pc_content(mime):
@@ -115,16 +148,11 @@ def decoded_image(raw, fmt):
     dib = bytes(bmp)[14:]
     if not dib:
         return None
+    encoded = QByteArray()
+    dest = QBuffer(encoded)
     png = b""
-    if image.hasAlphaChannel():
-        encoded = QByteArray()
-        dest = QBuffer(encoded)
-        if (
-            dest.open(QIODevice.OpenModeFlag.WriteOnly)
-            and image.save(dest, "PNG")
-            and len(encoded) <= MAX_IMAGE
-        ):
-            png = bytes(encoded)
+    if dest.open(QIODevice.OpenModeFlag.WriteOnly) and image.save(dest, "PNG") and len(encoded) <= MAX_IMAGE:
+        png = bytes(encoded)
     return dib, png
 
 
@@ -156,7 +184,17 @@ async def make_copy(snapshot, scope, sequence, started):
 
 
 def publish(copy, hwnd):
-    """A more recent Windows copy wins, including changes during decoding or a busy clipboard."""
+    """Publish only if the PC clipboard has not changed since the iPhone copy began."""
+    if sys.platform == "darwin":
+        if not copy.sequence or clipboard_sequence() != copy.sequence or not (copy.text or copy.png):
+            return False
+        mime = QMimeData()
+        if copy.text:
+            mime.setText(copy.text.replace("\\r\\n", "\\n").replace("\\r", "\\n"))
+        else:
+            mime.setData("image/png", QByteArray(copy.png))
+        QGuiApplication.clipboard().setMimeData(mime)
+        return True
     if winclip is None:
         return False
     exclude = winclip.RegisterClipboardFormat("ExcludeClipboardContentFromMonitorProcessing")
@@ -238,10 +276,10 @@ class Receiver:
             self.ready.set()
 
     async def read(self, scope, *, baseline=False):
-        if winclip is None or self.scope() != scope or scope is None:
+        if (winclip is None and sys.platform != "darwin") or self.scope() != scope or scope is None:
             return
         started = time.monotonic()
-        sequence = 0 if baseline else winclip.GetClipboardSequenceNumber()
+        sequence = 0 if baseline else clipboard_sequence()
         await self.ready.wait()
         writes = self.writes
 

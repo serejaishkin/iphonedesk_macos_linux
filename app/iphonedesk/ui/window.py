@@ -137,6 +137,9 @@ class Window(QWidget):
         )
 
     def _connect_engine(self):
+        from iphonedesk.device import clipboard as phone_clipboard
+
+        phone_clipboard.watch_clipboard()
         self.engine.status.connect(self.engine_status)
         self.engine.input_result.connect(self.input_result)
         self.engine.phone_copy.connect(self.receive_copy)
@@ -1053,11 +1056,13 @@ class Window(QWidget):
 
         try:
             phone_clipboard.publish(item, int(self.winId()))
-        except phone_clipboard.winclip.error:
-            if attempt < 3:
+        except Exception as exc:  # noqa: BLE001 - clipboard failures must not stop mirroring
+            if phone_clipboard.is_busy_error(exc) and attempt < 3:
                 QTimer.singleShot(45, lambda: self.receive_copy(item, attempt + 1))
-            elif not self.isMinimized():
+            elif phone_clipboard.is_busy_error(exc) and not self.isMinimized():
                 self.toast("PC 클립보드가 사용 중입니다. iPhone에서 다시 복사하세요.")
+            else:
+                raise
 
     def send_clip(self, action, payload):
         self.transferring = True
