@@ -15,8 +15,8 @@ if ! "$PYTHON" -c 'import sys; assert sys.version_info[:2] == (3, 13)' 2>/dev/nu
 fi
 
 if ! "$PYTHON" -c 'import av, cryptography, pymobiledevice3, PySide6' 2>/dev/null; then
-    echo "Missing runtime dependencies. Install the hash-locked requirements first:" >&2
-    echo "  python3.13 -m pip install --require-hashes -r requirements.txt" >&2
+    echo "Missing runtime dependencies. Install compatible macOS wheels in this Python 3.13 environment." >&2
+    echo "The current requirements lock is Windows-oriented; do not bypass hash verification." >&2
     exit 1
 fi
 

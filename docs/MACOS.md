@@ -22,8 +22,9 @@ PySide6 interface and limits the preview to **USB connections**.
 
 ## Run from a source checkout
 
-Use Python 3.13 and install the pinned dependencies from the checkout's
-hash-checked requirements file. Then launch:
+Use Python 3.13 with the required dependencies already installed from verified,
+macOS-compatible wheels. The current requirements lock is Windows-oriented and
+is not yet a complete macOS wheel lock. Then launch:
 
 ```sh
 ./tools/run_macos.sh
