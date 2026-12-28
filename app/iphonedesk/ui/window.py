@@ -1338,8 +1338,8 @@ class Window(QWidget):
         if self.wts or self.closing:
             return
         if sys.platform == "darwin":
-            # Conservative macOS v1 guard: revoke sharing whenever the app loses
-            # foreground status. This also covers the normal screen-lock transition.
+            # Conservative macOS v1 guard: revoke sharing whenever Qt reports
+            # that the app is no longer active. Lock-screen behavior needs device testing.
             app = QApplication.instance()
             if app is None:
                 return
@@ -1372,7 +1372,7 @@ class Window(QWidget):
         if not self.wts:
             self.monitor_session()
         if not self.wts:
-            self.toast("Не удалось включить контроль активности сеанса. Подключение заблокировано.")
+            self.toast("세션 잠금을 감지할 수 없습니다. 앱을 다시 실행하세요.")
         return self.wts
 
     def revoke_session(self):

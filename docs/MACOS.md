@@ -12,8 +12,9 @@ PySide6 interface and limits the preview to **USB connections**.
   plaintext file or a guessed Keychain implementation.
 - When the macOS app loses foreground status, the active share is stopped. This is
   intentionally conservative: switching to another app also stops sharing. The
-  guard is intended to fail closed around screen locking, but it is not equivalent
-  to a native lock-state notification and must be validated on real macOS versions.
+  guard stops sharing when Qt reports that the app is inactive. Whether every
+  macOS lock transition produces that event is unverified; this is not yet a
+  replacement for a native lock-state notification.
 
 ## Not a distributable release yet
 
