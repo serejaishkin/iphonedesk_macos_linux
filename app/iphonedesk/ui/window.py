@@ -41,6 +41,8 @@ from support import APP_NAME, STATE, VERSION
 
 FRAME_POLL_MS = 8
 ROUTE_LABEL_WIDTH = 364
+PRIMARY_MOD = "Meta" if sys.platform == "darwin" else "Ctrl"
+PRIMARY_LABEL = "⌘" if sys.platform == "darwin" else "Ctrl"
 
 
 class SaveNotice(QDialog):
@@ -152,14 +154,14 @@ class Window(QWidget):
 
     def _register_shortcuts(self):
         for key, cb in [
-            ("Ctrl+H", self.home),
-            ("Ctrl+Shift+H", lambda: self.media_ui.side_button(self.engine.generation, "wake", probe=True)),
-            ("Ctrl+K", self.compose),
-            ("Ctrl+R", self.rotate),
-            ("Ctrl+,", self.show_preferences),
-            ("Ctrl+Up", self.switcher),
-            ("Ctrl+Down", self.notifications),
-            ("Ctrl+Shift+V", self.copy_only),
+            (f"{PRIMARY_MOD}+H", self.home),
+            (f"{PRIMARY_MOD}+Shift+H", lambda: self.media_ui.side_button(self.engine.generation, "wake", probe=True)),
+            (f"{PRIMARY_MOD}+K", self.compose),
+            (f"{PRIMARY_MOD}+R", self.rotate),
+            (f"{PRIMARY_MOD}+,", self.show_preferences),
+            (f"{PRIMARY_MOD}+Up", self.switcher),
+            (f"{PRIMARY_MOD}+Down", self.notifications),
+            (f"{PRIMARY_MOD}+Shift+V", self.copy_only),
             ("F1", self.guide),
             ("F5", self.reset_input),
             ("F6", self.menu),
@@ -416,13 +418,13 @@ class Window(QWidget):
         self.show_sidebar_btn.setIconSize(QSize(22, 22))
         bar.addWidget(self.show_sidebar_btn)
         row(self.navigation, (8, 6, 8, 6), 0)
-        self.bell_btn = button("bell", "알림 센터  ·  Ctrl+↓", self.notifications, True)
+        self.bell_btn = button("bell", f"알림 센터  ·  {PRIMARY_LABEL}+↓", self.notifications, True)
         self.control_center_btn = button("control_center", "제어 센터", self.control_center, True)
-        self.home_btn = button("home", "홈  ·  휠 클릭 / Ctrl+H", self.home, True, "#d6b9ff")
+        self.home_btn = button("home", f"홈  ·  휠 클릭 / {PRIMARY_LABEL}+H", self.home, True, "#d6b9ff")
         self.home_btn.setObjectName("home")
-        self.switch_btn = button("apps", "앱 전환기  ·  Ctrl+↑", self.switcher, True)
+        self.switch_btn = button("apps", f"앱 전환기  ·  {PRIMARY_LABEL}+↑", self.switcher, True)
         self.text_btn = button(
-            "text", "문장 작성  ·  Ctrl+K\nEnter로 iPhone에 붙여넣습니다.", self.compose, True
+            "text", f"문장 작성  ·  {PRIMARY_LABEL}+K\nEnter로 iPhone에 붙여넣습니다.", self.compose, True
         )
         self.bottom_buttons = {
             "notifications": self.bell_btn,
@@ -432,7 +434,7 @@ class Window(QWidget):
             "compose": self.text_btn,
             "back": button("back", "뒤로 가기  ·  Alt+←", self.back, True),
             "fullscreen": button("full", "전체 화면  ·  F11", self.full, True),
-            "rotate": button("rotate", "화면 회전  ·  Ctrl+R", self.rotate, True),
+            "rotate": button("rotate", f"화면 회전  ·  {PRIMARY_LABEL}+R", self.rotate, True),
             "capture": button("camera", "화면 캡처", self.capture_btn.click, True, "#d6b9ff"),
             "record": button("record", "iPhone 화면 녹화 시작", self.record_btn.click, True, "#d6b9ff"),
             "chat": button("sparkles", "AI 대화", self.ai_btn.click, True, "#d6b5ff"),
@@ -1124,7 +1126,7 @@ class Window(QWidget):
             if wake:
                 gen = self.engine.generation
                 menu.addAction(
-                    ui("iPhone 화면 깨우기") + "\tCtrl+Shift+H",
+                    ui("iPhone 화면 깨우기") + f"\t{PRIMARY_LABEL}+Shift+H",
                     lambda: self.media_ui.side_button(gen, "wake"),
                 )
                 menu.addSeparator()
@@ -1134,14 +1136,14 @@ class Window(QWidget):
             menu.addSeparator()
             if interactive:
                 self._add_input_menu(menu)
-            menu.addAction(ui("화면 회전\tCtrl+R"), self.rotate)
+            menu.addAction(ui(f"화면 회전\t{PRIMARY_LABEL}+R"), self.rotate)
             if self.engine.view_only:
                 menu.addAction(ui("전체 화면\tF11"), self.full)
         elif self.state == "pause":
             self.picker.add_wifi_menu(menu)
         if not menu.isEmpty():
             menu.addSeparator()
-        menu.addAction(ui("설정") + "\tCtrl+,", self.show_preferences)
+        menu.addAction(ui("설정") + f"\t{PRIMARY_LABEL}+,", self.show_preferences)
         if live or self.tray is not None:
             menu.addSeparator()
         if live:
@@ -1153,9 +1155,9 @@ class Window(QWidget):
     def _add_input_menu(self, menu):
         ui = self.ui
         controls = menu.addMenu(ui("입력 및 제어"))
-        controls.addAction(ui("문장 작성") + "\tCtrl+K", self.compose)
-        controls.addAction(ui("PC에서 붙여넣기\tCtrl+V"), self.paste).setEnabled(not self.transferring)
-        controls.addAction(ui("iPhone에 복사만 하기\tCtrl+Shift+V"), self.copy_only).setEnabled(
+        controls.addAction(ui("문장 작성") + f"\t{PRIMARY_LABEL}+K", self.compose)
+        controls.addAction(ui(f"PC에서 붙여넣기\t{PRIMARY_LABEL}+V"), self.paste).setEnabled(not self.transferring)
+        controls.addAction(ui(f"iPhone에 복사만 하기\t{PRIMARY_LABEL}+Shift+V"), self.copy_only).setEnabled(
             not self.transferring
         )
         controls.addSeparator()
@@ -1268,16 +1270,16 @@ class Window(QWidget):
             shortcuts=[
                 ("기기 새로고침 · 입력 다시 연결", "F5"),
                 ("메뉴 열기", "F6"),
-                ("설정", "Ctrl + ,"),
+                ("설정", f"{PRIMARY_LABEL} + ,"),
                 ("창 작게 · 크게", "F7  /  F8"),
-                ("홈 · 앱 전환기", "Ctrl + H  /  Ctrl + ↑"),
-                ("iPhone 화면 깨우기", "Ctrl + Shift + H"),
-                ("알림 센터", "Ctrl + ↓"),
+                ("홈 · 앱 전환기", f"{PRIMARY_LABEL} + H  /  {PRIMARY_LABEL} + ↑"),
+                ("iPhone 화면 깨우기", f"{PRIMARY_LABEL} + Shift + H"),
+                ("알림 센터", f"{PRIMARY_LABEL} + ↓"),
                 ("뒤로 가기", "우클릭  /  Alt + ←"),
-                ("확대 · 축소", "Ctrl + 휠"),
-                ("화면 회전 · 전체 화면", "Ctrl + R  /  F11"),
-                ("문장 작성", "Ctrl + K"),
-                ("붙여넣기 · 복사만 하기", "Ctrl + V  /  Ctrl + Shift + V"),
+                ("확대 · 축소", f"{PRIMARY_LABEL} + 휠"),
+                ("화면 회전 · 전체 화면", f"{PRIMARY_LABEL} + R  /  F11"),
+                ("문장 작성", f"{PRIMARY_LABEL} + K"),
+                ("붙여넣기 · 복사만 하기", f"{PRIMARY_LABEL} + V  /  {PRIMARY_LABEL} + Shift + V"),
             ],
         )
         try:
