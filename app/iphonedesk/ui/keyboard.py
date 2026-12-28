@@ -14,6 +14,9 @@ K = Qt.Key
 CTRL = Qt.KeyboardModifier.ControlModifier
 SHIFT = Qt.KeyboardModifier.ShiftModifier
 ALT = Qt.KeyboardModifier.AltModifier
+META = Qt.KeyboardModifier.MetaModifier
+MACOS = sys.platform == "darwin"
+PRIMARY = META if MACOS else CTRL
 
 USAGE = {
     K.Key_Return: 40,
@@ -63,10 +66,18 @@ def key_usages(key, mods, text):
         code = SHIFTED[text]
     if code is None:
         return ()
-    # Windows Ctrl maps to Command for iOS editing shortcuts.
-    return tuple(
-        ([227] if mods & CTRL else []) + ([226] if mods & ALT else []) + ([225] if shift else []) + [code]
-    )
+    # The host's primary shortcut modifier maps to iOS Command.
+    # macOS Control remains the distinct HID Control modifier.
+    modifiers = []
+    if MACOS and mods & CTRL:
+        modifiers.append(224)
+    if mods & PRIMARY:
+        modifiers.append(227)
+    if mods & ALT:
+        modifiers.append(226)
+    if shift:
+        modifiers.append(225)
+    return tuple(modifiers + [code])
 
 
 def tab_usages(modifiers):
@@ -296,9 +307,9 @@ class PCKeyboard(QLineEdit):
         return super().event(ev)
 
     def _handle_shortcut(self, ev, k, mods):
-        if (k == K.Key_V and mods in (CTRL, CTRL | SHIFT)) or (k == K.Key_Insert and mods == SHIFT):
+        if (k == K.Key_V and mods in (PRIMARY, PRIMARY | SHIFT)) or (k == K.Key_Insert and mods == SHIFT):
             if not ev.isAutoRepeat():
-                if k == K.Key_V and mods == (CTRL | SHIFT):
+                if k == K.Key_V and mods == (PRIMARY | SHIFT):
                     self.win.copy_only()
                 else:
                     self.win.paste()
