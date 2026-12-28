@@ -21,6 +21,7 @@ from iphonedesk.ui.language import CAPTURE_SUFFIX
 from support import APP_NAME
 
 PRIVACY = "공유 전에 영상에 개인 정보가 있는지 확인하세요."
+AUDIO_SUPPORTED = sys.platform == "win32"
 WAKE_TIP = f"iPhone 화면 깨우기  ·  {'⌘' if sys.platform == 'darwin' else 'Ctrl'}+Shift+H"
 
 
@@ -269,9 +270,12 @@ class MediaControls(QObject):
             ui("녹화 중지 및 저장" if state.recording else "화면 녹화 시작"),
             lambda: self.request(gen, "record", not state.recording),
         ).setEnabled(available)
-        check(
+        audio_action = check(
             menu, ui("iPhone 재생 오디오"), state.sound != "off", lambda on: self.request(gen, "audio", on)
-        ).setEnabled(available)
+        )
+        audio_action.setEnabled(available and AUDIO_SUPPORTED)
+        if not AUDIO_SUPPORTED:
+            audio_action.setToolTip("macOS용 오디오 backend가 아직 구현되지 않았습니다.")
 
     def open_folder(self, path):
         try:
