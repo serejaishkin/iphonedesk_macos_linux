@@ -1338,14 +1338,9 @@ class Window(QWidget):
         if self.wts or self.closing:
             return
         if sys.platform == "darwin":
-            # Conservative macOS v1 guard: revoke sharing whenever Qt reports
-            # that the app is no longer active. Lock-screen behavior needs device testing.
-            app = QApplication.instance()
-            if app is None:
-                return
-            self._session_app = app
-            app.applicationStateChanged.connect(self._mac_application_state_changed)
-            self.wts = True
+            # Qt application inactivity means an ordinary app switch on macOS,
+            # not a lock-screen transition. Do not revoke a live share here.
+            # A native screen-lock observer is required before claiming lock safety.
             return
         if QApplication.platformName() != "windows":
             return
@@ -1356,19 +1351,14 @@ class Window(QWidget):
         except OSError:
             self.wts = False
 
-    def _mac_application_state_changed(self, state):
-        if (
-            state != Qt.ApplicationState.ApplicationActive
-            and self.wts
-            and not self.closing
-            and (self.state != "pause" or self.engine.enabled or self.engine.running)
-        ):
-            self.revoke_session()
-
     def require_session_monitor(self):
-        # Retry native session registration only on an explicit user action.
+        # macOS has no lock-state observer in this source-only preview. Allow
+        # normal app switching, but tell the user that locking must be manual.
         if self.closing:
             return False
+        if sys.platform == "darwin":
+            self.toast("macOS: перед блокировкой экрана остановите трансляцию вручную.")
+            return True
         if not self.wts:
             self.monitor_session()
         if not self.wts:
@@ -1513,10 +1503,7 @@ class Window(QWidget):
             if sys.platform == "win32":
                 with suppress(OSError):
                     ctypes.windll.wtsapi32.WTSUnRegisterSessionNotification(ctypes.c_void_p(int(self.winId())))
-            elif self._session_app is not None:
-                with suppress(TypeError, RuntimeError):
-                    self._session_app.applicationStateChanged.disconnect(self._mac_application_state_changed)
-                self._session_app = None
+            self._session_app = None
         self.view.lost()
         self.hide()
         QTimer.singleShot(12000, self.quit_when_saved)

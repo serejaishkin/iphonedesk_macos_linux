@@ -13,11 +13,12 @@ PySide6 interface and limits the preview to **USB connections**.
   encryption key is stored as a generic password in the macOS login Keychain;
   encrypted blobs remain files so the existing atomic publication and recovery
   journal are preserved. No plaintext fallback is provided.
-- When the macOS app loses foreground status, the active share is stopped. This is
-  intentionally conservative: switching to another app also stops sharing. The
-  guard stops sharing when Qt reports that the app is inactive. Whether every
-  macOS lock transition produces that event is unverified; this is not yet a
-  replacement for a native lock-state notification.
+- Switching to another macOS app does not stop the active share. Qt's inactive
+  application state also occurs during ordinary app switching and is not a
+  reliable screen-lock signal.
+- A native macOS screen-lock observer is not implemented yet. Until it is, stop
+  sharing manually before locking the Mac. The app warns about this when starting
+  a session; do not treat this preview as lock-screen-safe.
 
 ## Not a distributable release yet
 
@@ -37,9 +38,9 @@ source-level preview foundation, not a release that is ready to install.
 2. Run the complete test suite on each target architecture.
 3. Verify usbmuxd discovery, trust prompts, Developer Mode, developer-image mount,
    video decode, touch, keyboard, clipboard and clean disconnect with a real iPhone.
-4. Replace the conservative foreground guard with a native macOS session-lock
-   observer, then test lock, unlock, fast user switching, sleep and wake.
-5. Implement Keychain-backed Wi-Fi credential protection without changing the
+4. Implement a native macOS screen-lock observer, then test lock, unlock, fast
+   user switching, sleep and wake.
+5. Validate Keychain-backed Wi-Fi credential protection without changing the
    atomic registration journal or introducing plaintext staging.
 6. Package, sign and notarize the app; validate first launch and USB permissions.
 
