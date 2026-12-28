@@ -190,7 +190,7 @@ def publish(copy, hwnd):
             return False
         mime = QMimeData()
         if copy.text:
-            mime.setText(copy.text.replace("\\r\\n", "\\n").replace("\\r", "\\n"))
+            mime.setText(copy.text.replace("\r\n", "\n").replace("\r", "\n"))
         else:
             mime.setData("image/png", QByteArray(copy.png))
         QGuiApplication.clipboard().setMimeData(mime)
