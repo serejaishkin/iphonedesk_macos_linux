@@ -18,7 +18,7 @@ from iphonedesk.diagnostics import Code
 from iphonedesk.engine import READY, STOP_UNCONFIRMED
 from iphonedesk.ui.style import icon
 from iphonedesk.ui.widgets import ChoiceBox, DeskDialog, PhoneList, SetupSteps, ViewOnlyCheck, button
-from support import APP_NAME
+from support import APP_NAME, WIFI_ENROLLMENT_SUPPORTED
 
 REDISCOVERY_MS = (2000, 5000, 10000, 20000)
 REVOKE_PAIRING = "페어링을 해제하려면 iPhone에서 설정 → 개인정보 보호 및 보안 → 안전 점검을 여세요."
@@ -457,7 +457,7 @@ class PhonePicker(QWidget):
         self.find_btn.setText(ui("찾는 중…" if self.scanning else "USB 찾기"))
         self.find_btn.setToolTip(ui("기기 새로고침  ·  F5"))
         self.find_btn.setEnabled(first and not self.scanning)
-        self.pair_btn.setVisible(first)
+        self.pair_btn.setVisible(first and WIFI_ENROLLMENT_SUPPORTED)
         self.pair_btn.setEnabled(not self.preparing)
         self.pair_btn.setText(ui("무선 등록"))
         self.approve_pair.setVisible(self.pair_step == "review")
@@ -475,7 +475,9 @@ class PhonePicker(QWidget):
             idle and allowed and registered and not can_wifi and not repair and (bool(phone) or self.scanning)
         )
         self.connect_btn.setVisible(not first and (not retry or can_usb))
-        self.wifi_btn.setVisible(idle and allowed and not retry and not first)
+        self.wifi_btn.setVisible(
+            WIFI_ENROLLMENT_SUPPORTED and idle and allowed and not retry and not first
+        )
         self.retry_btn.setVisible(retry)
         self.retry_btn.setEnabled(retry and not self.scanning)
         self.retry_btn.setProperty("searching", self.scanning)
@@ -771,6 +773,8 @@ class PhonePicker(QWidget):
             self.win.toggle("check_" + self.preferred_mode(phone))
 
     def add_wifi_menu(self, menu):
+        if not WIFI_ENROLLMENT_SUPPORTED:
+            return
         ui = self.win.ui
         phone = self.selected_phone()
         manage = menu.addMenu(ui("Wi-Fi 관리"))

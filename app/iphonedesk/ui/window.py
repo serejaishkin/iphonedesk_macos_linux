@@ -2,6 +2,7 @@
 
 import ctypes
 import html
+import sys
 import time
 from contextlib import suppress
 from ctypes import wintypes
@@ -90,6 +91,7 @@ class Window(QWidget):
         self.closing = False
         self.transferring = False
         self.wts = False
+        self._session_app = None
         self.save_notice = None
         self.session_change = 0
         self.command_timer = QTimer(self)
@@ -1333,10 +1335,19 @@ class Window(QWidget):
             user32.SetWindowPos(hwnd, None, 0, 0, 0, 0, flags)
 
     def monitor_session(self):
-        # WTS notifications are a Windows-only security integration.
-        if QApplication.platformName() != "windows":
-            return
         if self.wts or self.closing:
+            return
+        if sys.platform == "darwin":
+            # Conservative macOS v1 guard: revoke sharing whenever the app loses
+            # foreground status. This also covers the normal screen-lock transition.
+            app = QApplication.instance()
+            if app is None:
+                return
+            self._session_app = app
+            app.applicationStateChanged.connect(self._mac_application_state_changed)
+            self.wts = True
+            return
+        if QApplication.platformName() != "windows":
             return
         try:
             self.wts = bool(
@@ -1345,14 +1356,23 @@ class Window(QWidget):
         except OSError:
             self.wts = False
 
+    def _mac_application_state_changed(self, state):
+        if (
+            state != Qt.ApplicationState.ApplicationActive
+            and self.wts
+            and not self.closing
+            and (self.state != "pause" or self.engine.enabled or self.engine.running)
+        ):
+            self.revoke_session()
+
     def require_session_monitor(self):
-        # The session service may not have been ready at sign-in. Retry on a user action only.
+        # Retry native session registration only on an explicit user action.
         if self.closing:
             return False
         if not self.wts:
             self.monitor_session()
         if not self.wts:
-            self.toast("Windows 잠금을 감지할 수 없습니다. 앱을 다시 여세요.")
+            self.toast("Не удалось включить контроль активности сеанса. Подключение заблокировано.")
         return self.wts
 
     def revoke_session(self):
@@ -1490,8 +1510,13 @@ class Window(QWidget):
         self.picker.stop_timers()
         if self.wts:
             self.wts = False
-            with suppress(OSError):
-                ctypes.windll.wtsapi32.WTSUnRegisterSessionNotification(ctypes.c_void_p(int(self.winId())))
+            if sys.platform == "win32":
+                with suppress(OSError):
+                    ctypes.windll.wtsapi32.WTSUnRegisterSessionNotification(ctypes.c_void_p(int(self.winId())))
+            elif self._session_app is not None:
+                with suppress(TypeError, RuntimeError):
+                    self._session_app.applicationStateChanged.disconnect(self._mac_application_state_changed)
+                self._session_app = None
         self.view.lost()
         self.hide()
         QTimer.singleShot(12000, self.quit_when_saved)

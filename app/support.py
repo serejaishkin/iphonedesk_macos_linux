@@ -1,4 +1,4 @@
-"""Version, profile paths and the supported Windows dependencies. No device I/O."""
+"""Version, profile paths and platform capabilities. No device I/O."""
 
 import os
 import re
@@ -7,6 +7,8 @@ from pathlib import Path
 
 VERSION = "3.0.2"
 APP_NAME = "iPhoneDesk"
+# Wi-Fi enrollment still uses Windows DPAPI. Other platforms stay USB-only.
+WIFI_ENROLLMENT_SUPPORTED = sys.platform == "win32"
 LAUNCHER = APP_NAME + ".exe"
 LEGACY_LAUNCHER = "iPhone Desk.exe"
 ROOT = Path(__file__).resolve().parent
