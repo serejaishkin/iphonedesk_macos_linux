@@ -158,7 +158,7 @@ class PCKeyboard(QLineEdit):
             hint
             if self.waiting_commit
             else ui(
-                "iPhone 입력란을 클릭하고 PC로 입력하세요.\n잠시 멈추면 붙여넣습니다. 긴 글은 Ctrl+K로 작성하세요."
+                "iPhone 입력란을 클릭하고 PC로 입력하세요.\n잠시 멈추면 붙여넣습니다. 긴 글은 {('⌘' if MACOS else 'Ctrl')}+K로 작성하세요."
             )
         )
 
@@ -314,8 +314,8 @@ class PCKeyboard(QLineEdit):
                 else:
                     self.win.paste()
             return True
-        if k in (K.Key_Hangul, K.Key_Hangul_Hanja):
-            # Windows handles VK_HANGUL and candidate selection.
+        if sys.platform == "win32" and k in (K.Key_Hangul, K.Key_Hangul_Hanja):
+            # Windows handles VK_HANGUL and candidate selection itself.
             ev.accept()
             return True
         return False
