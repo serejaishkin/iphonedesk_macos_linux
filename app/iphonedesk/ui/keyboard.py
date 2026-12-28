@@ -158,7 +158,7 @@ class PCKeyboard(QLineEdit):
             hint
             if self.waiting_commit
             else ui(
-                "iPhone 입력란을 클릭하고 PC로 입력하세요.\n잠시 멈추면 붙여넣습니다. 긴 글은 {('⌘' if MACOS else 'Ctrl')}+K로 작성하세요."
+                f"iPhone 입력란을 클릭하고 PC로 입력하세요.\n잠시 멈추면 붙여넣습니다. 긴 글은 {'⌘' if MACOS else 'Ctrl'}+K로 작성하세요."
             )
         )
 
