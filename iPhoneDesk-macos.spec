@@ -10,7 +10,10 @@ from support import APP_MODULES, APP_NAME
 
 datas = [(str(APP / "iPhoneDesk.ico"), ".")]
 binaries = []
-hiddenimports = list(APP_MODULES)
+hiddenimports = [
+    name for name in APP_MODULES
+    if ".platform.windows" not in name and name != "iphonedesk.ui.taskbar_windows"
+]
 for package in ("pymobiledevice3", "av"):
     package_datas, package_binaries, package_hidden = collect_all(package)
     datas += package_datas
