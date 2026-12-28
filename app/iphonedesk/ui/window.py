@@ -817,8 +817,13 @@ class Window(QWidget):
         self.view.update()
 
     def toggle_pin(self):
-        self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, self.pin.isChecked())
-        self.show()
+        if QApplication.platformName() == "windows":
+            ctypes.windll.user32.SetWindowPos(
+                ctypes.c_void_p(int(self.winId())), -1 if self.pin.isChecked() else -2, 0, 0, 0, 0, 0x13
+            )
+        else:
+            self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, self.pin.isChecked())
+            self.show()
 
     def compose(self):
         if not self.engine.running or self.engine.view_only or self.engine.paused:
