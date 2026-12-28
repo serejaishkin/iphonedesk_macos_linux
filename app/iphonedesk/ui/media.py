@@ -21,7 +21,7 @@ from iphonedesk.ui.language import CAPTURE_SUFFIX
 from support import APP_NAME
 
 PRIVACY = "공유 전에 영상에 개인 정보가 있는지 확인하세요."
-WAKE_TIP = "iPhone 화면 깨우기  ·  Ctrl+Shift+H"
+WAKE_TIP = f"iPhone 화면 깨우기  ·  {'⌘' if sys.platform == 'darwin' else 'Ctrl'}+Shift+H"
 
 
 def folder_for(action):
