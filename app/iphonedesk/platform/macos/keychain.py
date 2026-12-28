@@ -46,14 +46,32 @@ def _security():
     return lib
 
 
+def _read_key(lib):
+    length = ctypes.c_uint32()
+    data = ctypes.c_void_p()
+    # The item reference is not needed; passing NULL avoids an owned CF object.
+    status = lib.SecKeychainFindGenericPassword(
+        None, len(_SERVICE), _SERVICE, len(_ACCOUNT), _ACCOUNT,
+        ctypes.byref(length), ctypes.byref(data), None,
+    )
+    if status != 0:
+        raise SecureStorageError(f"Keychain lookup failed ({status})")
+    try:
+        key = ctypes.string_at(data, length.value)
+    finally:
+        lib.SecKeychainItemFreeContent(None, data)
+    if len(key) != _KEY_LENGTH:
+        raise SecureStorageError("Invalid Keychain encryption key")
+    return key
+
+
 def _get_key():
     lib = _security()
     length = ctypes.c_uint32()
     data = ctypes.c_void_p()
-    item = ctypes.c_void_p()
     status = lib.SecKeychainFindGenericPassword(
         None, len(_SERVICE), _SERVICE, len(_ACCOUNT), _ACCOUNT,
-        ctypes.byref(length), ctypes.byref(data), ctypes.byref(item),
+        ctypes.byref(length), ctypes.byref(data), None,
     )
     if status == 0:
         try:
@@ -68,36 +86,16 @@ def _get_key():
 
     key = secrets.token_bytes(_KEY_LENGTH)
     buffer = ctypes.create_string_buffer(key)
-    item = ctypes.c_void_p()
     status = lib.SecKeychainAddGenericPassword(
         None, len(_SERVICE), _SERVICE, len(_ACCOUNT), _ACCOUNT,
-        len(key), ctypes.cast(buffer, ctypes.c_void_p), ctypes.byref(item),
+        len(key), ctypes.cast(buffer, ctypes.c_void_p), None,
     )
     if status == 0:
         return key
     if status == _DUPLICATE_ITEM:
         # Another process created the singleton key between lookup and insert.
-        return _get_existing_key(lib)
+        return _read_key(lib)
     raise SecureStorageError(f"Keychain insert failed ({status})")
-
-
-def _get_existing_key(lib):
-    length = ctypes.c_uint32()
-    data = ctypes.c_void_p()
-    item = ctypes.c_void_p()
-    status = lib.SecKeychainFindGenericPassword(
-        None, len(_SERVICE), _SERVICE, len(_ACCOUNT), _ACCOUNT,
-        ctypes.byref(length), ctypes.byref(data), ctypes.byref(item),
-    )
-    if status != 0:
-        raise SecureStorageError(f"Keychain lookup failed ({status})")
-    try:
-        key = ctypes.string_at(data, length.value)
-    finally:
-        lib.SecKeychainItemFreeContent(None, data)
-    if len(key) != _KEY_LENGTH:
-        raise SecureStorageError("Invalid Keychain encryption key")
-    return key
 
 
 def _aad(description, entropy):
