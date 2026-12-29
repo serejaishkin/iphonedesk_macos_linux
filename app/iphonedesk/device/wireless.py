@@ -238,7 +238,7 @@ def lan_interfaces():
 
 
 def local_route(host, routes):
-    """Ask Windows which source it would use. UDP connect sends no data."""
+    """Ask the OS which source interface it would use. UDP connect sends no data."""
     peer = ipaddress.ip_address(host)
     if peer in routes or peer.is_multicast or peer.is_unspecified or peer.is_link_local or peer.is_loopback:
         return False
