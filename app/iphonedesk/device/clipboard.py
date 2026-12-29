@@ -223,7 +223,7 @@ def publish_screenshot(data: bytes, hwnd: int, sequence: int, valid: Callable[[]
     if not sequence or not valid():
         return False
     if sys.platform == "darwin":
-        if clipboard_sequence() != sequence or not data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+        if clipboard_sequence() != sequence or data[:8] != bytes.fromhex("89504e470d0a1a0a"):
             return False
         mime = QMimeData()
         mime.setData("image/png", QByteArray(data))
