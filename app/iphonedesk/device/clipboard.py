@@ -219,8 +219,19 @@ def publish(copy, hwnd):
 
 
 def publish_screenshot(data: bytes, hwnd: int, sequence: int, valid: Callable[[], bool]) -> bool:
-    """Decode once on the save worker and keep the clipboard sequence from the capture request."""
-    if winclip is None or not sequence:
+    """Publish a captured PNG only if the clipboard still matches the request snapshot."""
+    if not sequence or not valid():
+        return False
+    if sys.platform == "darwin":
+        if clipboard_sequence() != sequence or not data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+            return False
+        mime = QMimeData()
+        mime.setData("image/png", QByteArray(data))
+        if not valid() or clipboard_sequence() != sequence:
+            return False
+        QGuiApplication.clipboard().setMimeData(mime)
+        return True
+    if winclip is None:
         return False
     image = decoded_image(data, b"png")
     if not image:

@@ -143,6 +143,7 @@ class Window(QWidget):
         self.engine.status.connect(self.engine_status)
         self.engine.input_result.connect(self.input_result)
         self.engine.phone_copy.connect(self.receive_copy)
+        self.engine.screenshot_copy.connect(self.receive_screenshot_copy)
         self.engine.receiving_error.connect(self.receiving_failed)
         self.engine.finished.connect(self.done)
 
@@ -1063,6 +1064,47 @@ class Window(QWidget):
                 self.toast("PC 클립보드가 사용 중입니다. iPhone에서 다시 복사하세요.")
             else:
                 raise
+
+    def receive_screenshot_copy(self, generation, revision, sequence, data):
+        if (
+            sys.platform != "darwin"
+            or self.closing
+            or self.state != "live"
+            or not self.engine.current(generation)
+            or not self.engine.running
+            or self.engine.paused
+            or self.engine.minimized
+        ):
+            return
+        media = self.engine.media
+        if (
+            media is None
+            or media.gen != generation
+            or media.mirror.cover.revision != revision
+            or not media.visible()
+        ):
+            return
+        from iphonedesk.device import clipboard as phone_clipboard
+
+        def valid():
+            return (
+                not self.closing
+                and self.state == "live"
+                and self.engine.current(generation)
+                and self.engine.running
+                and not self.engine.paused
+                and not self.engine.minimized
+                and self.engine.media is media
+                and media.mirror.cover.revision == revision
+                and media.visible()
+            )
+
+        try:
+            copied = phone_clipboard.publish_screenshot(data, 0, sequence, valid)
+        except Exception:  # noqa: BLE001 - screenshot saving must survive clipboard errors
+            copied = False
+        if not copied and valid():
+            self.toast("PNG сохранён, но не удалось скопировать его в буфер обмена.")
 
     def send_clip(self, action, payload):
         self.transferring = True

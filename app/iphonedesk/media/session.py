@@ -1,6 +1,7 @@
 """Consent for media belongs to one live generation and one uninterrupted visible app."""
 
 import asyncio
+import sys
 
 from pymobiledevice3.remote.core_device.screen_capture_service import ScreenCaptureService
 
@@ -170,6 +171,9 @@ class MediaSession:
         try:
             data = await asyncio.wait_for(native_png(self.mirror.s._rsd, valid), 5)
             if data and valid():
+                if clipboard is not None and sys.platform == "darwin":
+                    self.engine.screenshot_copy.emit(self.gen, revision, clipboard[1], data)
+                    clipboard = None
                 self.saves.submit("png", lambda: export_png(folder, data, clipboard, valid), PNG_FAILED)
             elif self.engine.current(self.gen):
                 self.message(UNAVAILABLE)

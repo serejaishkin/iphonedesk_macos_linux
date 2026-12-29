@@ -758,3 +758,31 @@ class PreferenceTests(WindowTestCase):
         self.live(self.b)
         self.engine.phone_copy.emit(sample)
         self.send.assert_not_called()
+
+
+class MacScreenshotTests(unittest.TestCase):
+    def test_screenshot_is_published_on_the_qt_thread_with_png_mime(self):
+        target = Mock()
+        data = encoded("PNG")
+        with (
+            patch.object(sync.sys, "platform", "darwin"),
+            patch.object(sync, "clipboard_sequence", return_value=33),
+            patch.object(sync.QGuiApplication, "clipboard", return_value=target),
+        ):
+            self.assertTrue(sync.publish_screenshot(data, 0, 33, lambda: True))
+        target.setMimeData.assert_called_once()
+        mime = target.setMimeData.call_args.args[0]
+        self.assertIn("image/png", mime.formats())
+        self.assertEqual(bytes(mime.data("image/png")), data)
+
+    def test_newer_clipboard_or_revoked_share_is_never_overwritten(self):
+        target = Mock()
+        data = encoded("PNG")
+        with (
+            patch.object(sync.sys, "platform", "darwin"),
+            patch.object(sync, "clipboard_sequence", return_value=34),
+            patch.object(sync.QGuiApplication, "clipboard", return_value=target),
+        ):
+            self.assertFalse(sync.publish_screenshot(data, 0, 33, lambda: True))
+            self.assertFalse(sync.publish_screenshot(data, 0, 34, lambda: False))
+        target.setMimeData.assert_not_called()

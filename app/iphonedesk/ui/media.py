@@ -13,6 +13,7 @@ from PySide6.QtCore import QObject, QSettings, QStandardPaths, Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QFileDialog, QLabel, QMessageBox
 
+from iphonedesk.device import clipboard as phone_clipboard
 from iphonedesk.media import MEDIA_WAIT, STILL_VIEW, State
 from iphonedesk.media.capture import REPORT_FAILED
 from iphonedesk.media.diagnostics import Options
@@ -22,6 +23,7 @@ from support import APP_NAME
 
 PRIVACY = "공유 전에 영상에 개인 정보가 있는지 확인하세요."
 AUDIO_SUPPORTED = sys.platform == "win32"
+CLIPBOARD_SCREENSHOT_SUPPORTED = sys.platform in ("win32", "darwin")
 WAKE_TIP = f"iPhone 화면 깨우기  ·  {'⌘' if sys.platform == 'darwin' else 'Ctrl'}+Shift+H"
 
 
@@ -62,7 +64,7 @@ class MediaControls(QObject):
         self.engine.auto_reconnect = win.settings.value("autoReconnect", False, type=bool) is True
         self.home_bar = win.settings.value("homeBarClick", False, type=bool) is True
         saved = win.settings.value("copyScreenshots", False)
-        self.copy_screenshots = winclip is not None and (saved is True or saved == "true")
+        self.copy_screenshots = CLIPBOARD_SCREENSHOT_SUPPORTED and (saved is True or saved == "true")
         self.sync_capture_tip()
         self.options = Options()
         self.state = State()
@@ -200,8 +202,8 @@ class MediaControls(QObject):
             control.setToolTip(self.win.ui(tip))
 
     def set_copy_screenshots(self, enabled):
-        if winclip is None:
-            self.win.toast("Копирование снимка в буфер обмена пока доступно только в Windows.")
+        if not CLIPBOARD_SCREENSHOT_SUPPORTED:
+            self.win.toast("Копирование снимка в буфер обмена на этой платформе недоступно.")
             return
         self.copy_screenshots = enabled
         self.sync_capture_tip()
@@ -249,13 +251,13 @@ class MediaControls(QObject):
         if not self.engine.current(gen) or self.win.closing:
             return
         folder = self.save_folder(action) if enabled and action in ("png", "record") else None
-        if enabled and action == "png" and self.copy_screenshots and winclip is not None:
+        if enabled and action == "png" and self.copy_screenshots and CLIPBOARD_SCREENSHOT_SUPPORTED:
             # Snapshot the sequence on click, before waiting for the phone or decoding the image.
             try:
-                sequence = winclip.GetClipboardSequenceNumber()
-            except winclip.error:
+                sequence = phone_clipboard.clipboard_sequence()
+            except Exception:  # noqa: BLE001 - a failed snapshot must never overwrite the clipboard
                 sequence = 0
-            target = (int(self.win.winId()), sequence)
+            target = (int(self.win.winId()) if winclip is not None else 0, sequence)
             self.engine.media_request(gen, action, enabled, folder, self.options, clipboard=target)
             return
         self.engine.media_request(gen, action, enabled, folder, self.options)
@@ -361,7 +363,7 @@ class MediaControls(QObject):
         ui = self.win.ui
         box = settings.addMenu(ui("캡처 및 녹화"))
         copy_action = check(box, ui("캡처 시 클립보드에 복사"), self.copy_screenshots, self.set_copy_screenshots)
-        copy_action.setEnabled(winclip is not None)
+        copy_action.setEnabled(CLIPBOARD_SCREENSHOT_SUPPORTED)
         box.addSeparator()
         photo, video = self.save_folder("png"), self.save_folder("record")
         local = capture_folder(existing=True)

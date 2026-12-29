@@ -76,6 +76,7 @@ class Engine(QObject):
     media_changed = Signal(int, object)
     media_notice = Signal(int, str)
     file_result = Signal(str, object)
+    screenshot_copy = Signal(int, int, int, bytes)
     video_changed = Signal(int, bool)
 
     def __init__(self):
