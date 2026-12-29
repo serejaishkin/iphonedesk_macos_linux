@@ -7,6 +7,7 @@ import math
 import os
 import re
 import subprocess
+import sys
 import threading
 import time
 import urllib.request
@@ -17,9 +18,12 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-import pywintypes
-import win32con
-import win32file
+if sys.platform == "win32":
+    import pywintypes
+    import win32con
+    import win32file
+else:
+    pywintypes = win32con = win32file = None
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Signal
@@ -322,6 +326,9 @@ def regular(path):
 
 def remove_consumed_marker(marker, raw):
     """Only remove the exact old record. A concurrent download may have replaced it."""
+    if sys.platform != "win32":
+        # The signed Windows installer/update flow is not available on macOS/Linux.
+        return
     try:
         handle = win32file.CreateFile(
             str(marker),
@@ -541,6 +548,8 @@ def check(current=VERSION, folder=CACHE, get=fetch, *, expected=None):
 @contextmanager
 def locked_update(path):
     """Hold the checked file against writes or replacement until CreateProcess returns."""
+    if sys.platform != "win32":
+        raise RuntimeError("The Windows installer updater is unavailable on this platform")
     if not regular(path) or not path.is_file():
         raise ValueError("Unexpected installer path")
     handle = win32file.CreateFile(
@@ -572,7 +581,7 @@ def launch(current, folder, home, expected):
 
 
 def installed():
-    if INSTALL is None:
+    if sys.platform != "win32" or INSTALL is None:
         return False
     try:
         return (INSTALL / "current.txt").read_text(encoding="ascii").strip() == ROOT.parent.name
