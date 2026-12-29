@@ -5,7 +5,7 @@ import sys
 
 from pymobiledevice3.remote.core_device.screen_capture_service import ScreenCaptureService
 
-from iphonedesk.device.clipboard import publish_screenshot
+from iphonedesk.device.clipboard import decoded_image, publish_screenshot
 from iphonedesk.media import State, audio
 from iphonedesk.media.capture import (
     BUSY,
@@ -172,6 +172,11 @@ class MediaSession:
             data = await asyncio.wait_for(native_png(self.mirror.s._rsd, valid), 5)
             if data and valid():
                 if clipboard is not None and sys.platform == "darwin":
+                    # Decode and enforce the pixel limit off the UI thread before
+                    # handing the original PNG to Qt's clipboard backend.
+                    image = await asyncio.to_thread(decoded_image, data, b"png")
+                    if not image:
+                        raise ValueError("Invalid screenshot image")
                     self.engine.screenshot_copy.emit(self.gen, revision, clipboard[1], data)
                     clipboard = None
                 self.saves.submit("png", lambda: export_png(folder, data, clipboard, valid), PNG_FAILED)
