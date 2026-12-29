@@ -175,8 +175,8 @@ class MediaSession:
                     # Decode and enforce the pixel limit off the UI thread before
                     # handing the original PNG to Qt's clipboard backend.
                     image = await asyncio.to_thread(decoded_image, data, b"png")
-                    if not image:
-                        raise ValueError("Invalid screenshot image")
+                    if not image or not image[1]:
+                        raise ValueError("Invalid or oversized screenshot image")
                     self.engine.screenshot_copy.emit(self.gen, revision, clipboard[1], data)
                     clipboard = None
                 self.saves.submit("png", lambda: export_png(folder, data, clipboard, valid), PNG_FAILED)
