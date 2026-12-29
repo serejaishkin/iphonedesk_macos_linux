@@ -123,7 +123,7 @@ def public_item(snapshot):
 
 
 def decoded_image(raw, fmt):
-    """Validate dimensions before decoding. Only give Windows freshly encoded pixels."""
+    """Validate dimensions before decoding and encode platform-neutral clipboard formats."""
     signature = b"\x89PNG\r\n\x1a\n" if fmt == b"png" else b"\xff\xd8\xff"
     if not raw.startswith(signature):
         return None
