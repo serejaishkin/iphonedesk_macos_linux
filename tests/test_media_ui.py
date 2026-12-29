@@ -449,6 +449,23 @@ class MediaMenuTests(InputWindowTestCase):
         self.sequence.assert_not_called()
         self.assertFalse(self.events)
 
+    def test_macos_screenshot_copy_uses_qt_clipboard_revision(self):
+        with (
+            patch.object(media, "CLIPBOARD_SCREENSHOT_SUPPORTED", True),
+            patch.object(media, "winclip", None),
+            patch.object(media.phone_clipboard, "clipboard_sequence", return_value=42),
+        ):
+            self.controls.set_copy_screenshots(True)
+            self.controls.request(self.gen, "png")
+        self.engine.media_request.assert_called_once_with(
+            self.gen,
+            "png",
+            True,
+            media.folder_for("png"),
+            Options(),
+            clipboard=(0, 42),
+        )
+
     def test_screenshot_copy_is_opt_in_for_both_actions_and_survives_restart(self):
         w = self.window
         profile = str(self.captures.parent / "window.ini")
