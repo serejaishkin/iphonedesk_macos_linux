@@ -116,8 +116,12 @@ def check_services():
     for name in (
         "iphonedesk.connection",
         "iphonedesk.commands.control",
+        "iphonedesk.chat_process",
+        "iphonedesk.claude",
         "iphonedesk.device.clipboard",
+        "iphonedesk.device.wireless",
         "iphonedesk.media.session",
+        "iphonedesk.platform.macos.keychain",
         "iphonedesk.recovery",
         "iphonedesk.video",
         "pymobiledevice3.remote.userspace_tunnel",
