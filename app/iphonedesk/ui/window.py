@@ -1415,6 +1415,9 @@ class Window(QWidget):
     def require_session_monitor(self):
         if self.closing:
             return False
+        if sys.platform == "darwin":
+            self.toast("macOS: перед блокировкой экрана остановите трансляцию вручную.")
+            return True
         if not self.wts:
             self.monitor_session()
         if not self.wts:
