@@ -149,7 +149,7 @@ class _Server:
             # The current app-server lifecycle uses Windows Job Objects and a
             # suspended-process handoff. Do not invoke that API on other systems.
             if os.name != "nt":
-                reason = "unavailable"
+                reason = "platform"
                 return
             command = command_factory()
             if command is None:
