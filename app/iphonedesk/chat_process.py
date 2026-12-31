@@ -194,11 +194,8 @@ class _Server:
     def run(self, deliver, command_factory):
         reason = "failed"
         try:
-            # The current app-server lifecycle uses Windows Job Objects and a
-            # suspended-process handoff. Do not invoke that API on other systems.
-            if os.name != "nt":
-                reason = "platform"
-                return
+            # Windows uses a suspended-process Job Object; POSIX uses a
+            # dedicated process group so stop() can terminate all descendants.
             command = command_factory()
             if command is None:
                 reason = "missing"
