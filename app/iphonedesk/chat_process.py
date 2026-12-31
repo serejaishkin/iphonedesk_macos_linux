@@ -1,4 +1,4 @@
-"""Private JSON lines over stdio to an installed Windows CLI."""
+"""Private JSON lines over stdio to an installed local CLI."""
 
 import json
 import os
@@ -23,6 +23,7 @@ else:
     pywintypes = win32api = win32con = win32job = None
 
 WIN32_ERRORS = (pywintypes.error,) if pywintypes is not None else ()
+PROCESS_ERRORS = (OSError, ValueError, RuntimeError, psutil.Error) + WIN32_ERRORS
 from PySide6.QtCore import QObject, Qt, Signal, Slot
 
 from iphonedesk.chat_options import PROVIDERS
@@ -223,7 +224,7 @@ class _Server:
                         else:
                             with suppress(ProcessLookupError):
                                 os.killpg(process.pid, signal.SIGKILL)
-        except (OSError, ValueError, RuntimeError, psutil.Error) + WIN32_ERRORS:
+        except PROCESS_ERRORS:
             pass  # Never forward local paths, command output or diagnostics into a chat.
         finally:
             with suppress(RuntimeError):  # The window may have already been destroyed.
