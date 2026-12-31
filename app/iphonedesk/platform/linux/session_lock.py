@@ -108,11 +108,11 @@ class SessionLockMonitor(QObject):
     def start(self):
         if self._started:
             return True
-        if self._start_logind():
-            self._started = True
-            return True
-        self.stop()
-        self._started = self._start_screensaver_fallback()
+        logind_ready = self._start_logind()
+        if not logind_ready:
+            self.stop()
+        screensaver_ready = self._start_screensaver_fallback()
+        self._started = logind_ready or screensaver_ready
         return self._started
 
     def stop(self):
