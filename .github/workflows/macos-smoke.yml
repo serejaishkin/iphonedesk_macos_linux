@@ -1,0 +1,36 @@
+name: macOS smoke check
+
+on:
+  push:
+    branches:
+      - macos-v1
+    paths:
+      - "app/**"
+      - "requirements.txt"
+      - ".github/workflows/macos-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  selfcheck:
+    runs-on: macos-14
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          architecture: x64
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install pinned dependencies
+        run: python -m pip install --require-hashes -r requirements.txt
+      - name: Run local macOS self-check
+        env:
+          QT_QPA_PLATFORM: offscreen
+          PYTHONPATH: app
+        run: python app/selfcheck.py
