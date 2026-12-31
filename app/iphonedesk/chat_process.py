@@ -11,10 +11,14 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import psutil
-import pywintypes
-import win32api
-import win32con
-import win32job
+
+if os.name == "nt":
+    import pywintypes
+    import win32api
+    import win32con
+    import win32job
+else:
+    pywintypes = win32api = win32con = win32job = None
 from PySide6.QtCore import QObject, Qt, Signal, Slot
 
 from iphonedesk.chat_options import PROVIDERS
@@ -142,6 +146,11 @@ class _Server:
     def run(self, deliver, command_factory):
         reason = "failed"
         try:
+            # The current app-server lifecycle uses Windows Job Objects and a
+            # suspended-process handoff. Do not invoke that API on other systems.
+            if os.name != "nt":
+                reason = "unavailable"
+                return
             command = command_factory()
             if command is None:
                 reason = "missing"

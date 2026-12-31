@@ -11,13 +11,18 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import psutil
-import pywintypes
-import win32api
-import win32con
-import win32file
-import win32pipe
-import win32security
-import winerror
+
+if os.name == "nt":
+    import pywintypes
+    import win32api
+    import win32con
+    import win32file
+    import win32pipe
+    import win32security
+    import winerror
+else:
+    pywintypes = win32api = win32con = win32file = None
+    win32pipe = win32security = winerror = None
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
@@ -226,6 +231,8 @@ class Listener:
     """A single bounded worker. No stored command queue or replay after disconnect."""
 
     def __init__(self, dispatch):
+        if os.name != "nt":
+            raise PipeError(OFF)
         self.dispatch = dispatch
         self.stop = threading.Event()
         self.thread = threading.Thread(target=self.run, name="iPhoneDesk commands", daemon=True)
@@ -278,6 +285,8 @@ class Listener:
 
 def call(request, *, client):
     """Send once. Never retry a phone action after an ambiguous failure."""
+    if os.name != "nt":
+        raise PipeError(OFF)
     try:
         name = endpoint()
         # Windows can report BUSY for a few milliseconds after the previous
