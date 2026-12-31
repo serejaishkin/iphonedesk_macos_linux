@@ -222,11 +222,14 @@ def publish_screenshot(data: bytes, hwnd: int, sequence: int, valid: Callable[[]
     """Publish a captured PNG only if the clipboard still matches the request snapshot."""
     if not sequence or not valid():
         return False
-    if sys.platform == "darwin":
-        if clipboard_sequence() != sequence or data[:8] != bytes.fromhex("89504e470d0a1a0a"):
+    if sys.platform in {"darwin", "linux"}:
+        if clipboard_sequence() != sequence:
+            return False
+        image = decoded_image(data, b"png")
+        if not image or not image[1]:
             return False
         mime = QMimeData()
-        mime.setData("image/png", QByteArray(data))
+        mime.setData("image/png", QByteArray(image[1]))
         if not valid() or clipboard_sequence() != sequence:
             return False
         QGuiApplication.clipboard().setMimeData(mime)
@@ -287,7 +290,7 @@ class Receiver:
             self.ready.set()
 
     async def read(self, scope, *, baseline=False):
-        if (winclip is None and sys.platform != "darwin") or self.scope() != scope or scope is None:
+        if (winclip is None and sys.platform not in {"darwin", "linux"}) or self.scope() != scope or scope is None:
             return
         started = time.monotonic()
         sequence = 0 if baseline else clipboard_sequence()
