@@ -123,13 +123,14 @@ def check_services():
         "iphonedesk.device.wireless",
         "iphonedesk.media.session",
         "iphonedesk.platform.macos.keychain",
-        "iphonedesk.platform.linux.session_lock",
         "iphonedesk.recovery",
         "iphonedesk.video",
         "pymobiledevice3.remote.userspace_tunnel",
         "pymobiledevice3.services.power_assertion",
     ):
         importlib.import_module(name)
+    if sys.platform.startswith("linux"):
+        importlib.import_module("iphonedesk.platform.linux.session_lock")
     return "CoreDevice"
 
 
