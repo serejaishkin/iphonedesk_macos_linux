@@ -1408,6 +1408,9 @@ class Window(QWidget):
         if sys.platform == "darwin":
             self.toast("macOS: перед блокировкой экрана остановите трансляцию вручную.")
             return True
+        if sys.platform.startswith("linux"):
+            self.toast("Linux: перед блокировкой экрана остановите трансляцию вручную.")
+            return True
         if not self.wts:
             self.monitor_session()
         if not self.wts:
