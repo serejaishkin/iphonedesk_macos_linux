@@ -10,6 +10,7 @@ import uuid
 from pymobiledevice3.exceptions import (
     ChannelClosedError,
     ConnectionFailedError,
+    ConnectionFailedToUsbmuxdError,
     ConnectionTerminatedError,
     DeviceNotFoundError,
     NoDeviceConnectedError,
@@ -121,7 +122,16 @@ def remember(path, digest, *, wifi=False):
 
 
 async def usb_devices():
-    return {device_hash(d.serial): d.serial for d in await list_devices() if d.connection_type == "USB"}
+    try:
+        devices = await list_devices()
+    except ConnectionFailedToUsbmuxdError:
+        if __import__("sys").platform == "linux":
+            raise NotReady(
+                "Служба usbmuxd недоступна. Установите usbmuxd и запустите её: sudo systemctl start usbmuxd.",
+                code=Code.USB_SERVICE,
+            ) from None
+        raise
+    return {device_hash(d.serial): d.serial for d in devices if d.connection_type == "USB"}
 
 
 def choose(devices, target, missing):

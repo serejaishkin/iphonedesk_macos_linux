@@ -19,7 +19,7 @@ USB_HINTS = {
     Code.DEVICE_TYPE: "USB에 연결한 기기가 iPhone인지 확인해 주세요.",
     Code.TIMEOUT: "USB 응답이 늦습니다. 잠금을 풀고 다시 찾으세요.",
     Code.USB_READ: "USB 정보를 읽지 못했습니다. Apple 기기 앱을 확인하세요.",
-    Code.USB_SERVICE: "USB 기기를 찾을 수 없습니다. Apple 기기 앱을 확인하세요.",
+    Code.USB_SERVICE: "Linux: установите usbmuxd и запустите службу (sudo systemctl start usbmuxd). Затем проверьте USB-кабель и права udev.",
 }
 
 
