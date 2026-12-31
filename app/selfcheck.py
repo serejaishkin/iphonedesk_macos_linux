@@ -119,6 +119,7 @@ def check_services():
         "iphonedesk.chat_process",
         "iphonedesk.claude",
         "iphonedesk.device.clipboard",
+        "iphonedesk.device.pairing",
         "iphonedesk.device.wireless",
         "iphonedesk.media.session",
         "iphonedesk.platform.macos.keychain",
