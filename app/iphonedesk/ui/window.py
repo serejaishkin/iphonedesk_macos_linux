@@ -1567,7 +1567,9 @@ class Window(QWidget):
             if sys.platform == "win32":
                 with suppress(OSError):
                     ctypes.windll.wtsapi32.WTSUnRegisterSessionNotification(ctypes.c_void_p(int(self.winId())))
-            self._session_app = None
+            if self._session_app is not None:
+                self._session_app.stop()
+                self._session_app = None
         self.view.lost()
         self.hide()
         QTimer.singleShot(12000, self.quit_when_saved)
