@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 import hashlib
 import re
+import sys
 import time
 import uuid
 
@@ -125,7 +126,7 @@ async def usb_devices():
     try:
         devices = await list_devices()
     except ConnectionFailedToUsbmuxdError:
-        if __import__("sys").platform == "linux":
+        if sys.platform == "linux":
             raise NotReady(
                 "Служба usbmuxd недоступна. Установите usbmuxd и запустите её: sudo systemctl start usbmuxd.",
                 code=Code.USB_SERVICE,
