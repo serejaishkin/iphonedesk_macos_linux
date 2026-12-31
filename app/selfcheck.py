@@ -123,6 +123,7 @@ def check_services():
         "iphonedesk.device.wireless",
         "iphonedesk.media.session",
         "iphonedesk.platform.macos.keychain",
+        "iphonedesk.platform.linux.session_lock",
         "iphonedesk.recovery",
         "iphonedesk.video",
         "pymobiledevice3.remote.userspace_tunnel",

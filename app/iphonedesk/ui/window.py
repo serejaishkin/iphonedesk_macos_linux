@@ -1387,9 +1387,21 @@ class Window(QWidget):
         if self.wts or self.closing:
             return
         if sys.platform == "darwin":
-            # Qt application inactivity means an ordinary app switch on macOS,
-            # not a lock-screen transition. Do not revoke a live share here.
-            # A native screen-lock observer is required before claiming lock safety.
+            # Qt application inactivity is not a screen-lock event.
+            return
+        if sys.platform.startswith("linux"):
+            try:
+                from iphonedesk.platform.linux.session_lock import SessionLockMonitor
+
+                monitor = SessionLockMonitor(self)
+                monitor.locked.connect(self.revoke_session)
+                if monitor.start():
+                    self._session_app = monitor
+                    self.wts = True
+                else:
+                    monitor.deleteLater()
+            except (ImportError, RuntimeError):
+                self.wts = False
             return
         if QApplication.platformName() != "windows":
             return
@@ -1401,20 +1413,17 @@ class Window(QWidget):
             self.wts = False
 
     def require_session_monitor(self):
-        # macOS has no lock-state observer in this source-only preview. Allow
-        # normal app switching, but tell the user that locking must be manual.
         if self.closing:
             return False
-        if sys.platform == "darwin":
-            self.toast("macOS: перед блокировкой экрана остановите трансляцию вручную.")
-            return True
-        if sys.platform.startswith("linux"):
-            self.toast("Linux: перед блокировкой экрана остановите трансляцию вручную.")
-            return True
         if not self.wts:
             self.monitor_session()
         if not self.wts:
-            self.toast("세션 잠금을 감지할 수 없습니다. 앱을 다시 실행하세요.")
+            message = (
+                "Linux: не найден D-Bus монитор блокировки экрана. Трансляция не запущена."
+                if sys.platform.startswith("linux")
+                else "세션 잠금을 감지할 수 없습니다. 앱을 다시 실행하세요."
+            )
+            self.toast(message)
         return self.wts
 
     def revoke_session(self):
