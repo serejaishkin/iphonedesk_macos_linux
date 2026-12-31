@@ -6,6 +6,7 @@ import platform
 import queue
 import signal
 import subprocess
+import sys
 import threading
 from contextlib import suppress
 from pathlib import Path
@@ -198,16 +199,18 @@ class _Server:
                 launch["creationflags"] = subprocess.CREATE_NO_WINDOW | win32con.CREATE_SUSPENDED
             else:
                 launch["start_new_session"] = True
-            with subprocess.Popen(command, executable=command[0], **launch) as process:
-                try:
-                    self._exchange(process, deliver)
-                finally:
-                    self.stop()
-                    if os.name == "nt":
-                        process.kill()  # Also covers failure to assign the suspended process.
-                    else:
-                        with suppress(ProcessLookupError):
-                            os.killpg(process.pid, signal.SIGKILL)
+            with TemporaryDirectory(prefix="iphonedesk-chat-", ignore_cleanup_errors=True) as cwd:
+                launch["cwd"] = cwd
+                with subprocess.Popen(command, executable=command[0], **launch) as process:
+                    try:
+                        self._exchange(process, deliver)
+                    finally:
+                        self.stop()
+                        if os.name == "nt":
+                            process.kill()  # Also covers failure to assign the suspended process.
+                        else:
+                            with suppress(ProcessLookupError):
+                                os.killpg(process.pid, signal.SIGKILL)
         except (OSError, ValueError, RuntimeError, psutil.Error) + WIN32_ERRORS:
             pass  # Never forward local paths, command output or diagnostics into a chat.
         finally:
