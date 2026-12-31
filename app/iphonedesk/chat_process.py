@@ -34,27 +34,38 @@ def _npm_binaries(folder):
     """Locate the platform-native Codex payload behind its npm launcher."""
     machine = platform.machine().lower()
     if os.name == "nt":
-        arch = "arm64" if machine in ("arm64", "aarch64") else "x64"
-        target = "aarch64-pc-windows-msvc" if arch == "arm64" else "x86_64-pc-windows-msvc"
-        package_name = f"codex-win32-{arch}"
+        arches = ("arm64", "x64") if machine in ("arm64", "aarch64") else ("x64", "arm64")
         suffix = ".exe"
     elif sys.platform == "darwin":
-        arch = "arm64" if machine in ("arm64", "aarch64") else "x64"
-        target = "aarch64-apple-darwin" if arch == "arm64" else "x86_64-apple-darwin"
-        package_name = f"codex-darwin-{arch}"
+        arches = ("arm64", "x64") if machine in ("arm64", "aarch64") else ("x64", "arm64")
         suffix = ""
     else:
         return
     scope = folder / "node_modules" / "@openai"
     package = scope / "codex"
-    roots = [package / "node_modules" / "@openai" / package_name, scope / package_name, package]
-    with suppress(OSError, RuntimeError):
-        resolved = (folder / "codex").resolve()
-        roots.extend((resolved.parent.parent, resolved.parent.parent.parent))
-    for root in roots:
-        vendor = root / "vendor" / target
-        yield vendor / "bin" / ("codex" + suffix)
-        yield vendor / ("codex" + suffix)
+    for arch in arches:
+        if os.name == "nt":
+            package_name = f"codex-win32-{arch}"
+            target = "aarch64-pc-windows-msvc" if arch == "arm64" else "x86_64-pc-windows-msvc"
+        else:
+            package_name = f"codex-darwin-{arch}"
+            target = "aarch64-apple-darwin" if arch == "arm64" else "x86_64-apple-darwin"
+        roots = [
+            package / "node_modules" / "@openai" / package_name,
+            scope / package_name,
+            package,
+        ]
+        with suppress(OSError, RuntimeError):
+            resolved = (folder / "codex").resolve()
+            resolved_package = resolved.parent.parent
+            roots.extend((
+                resolved_package / "node_modules" / "@openai" / package_name,
+                resolved_package.parent / package_name,
+            ))
+        for root in roots:
+            vendor = root / "vendor" / target
+            yield vendor / "bin" / ("codex" + suffix)
+            yield vendor / ("codex" + suffix)
 
 
 def executable(name):
@@ -71,13 +82,17 @@ def executable(name):
         except (OSError, RuntimeError):
             continue
         candidates = [folder / (name + ".exe")] if os.name == "nt" else [folder / name]
-        for binary in candidates:
-            if binary.is_file() and (os.name == "nt" or os.access(binary, os.X_OK)):
-                return binary
         if name == "codex":
             for binary in _npm_binaries(folder):
                 if binary.is_file() and (os.name == "nt" or os.access(binary, os.X_OK)):
                     return binary
+        for binary in candidates:
+            if not binary.is_file() or (os.name != "nt" and not os.access(binary, os.X_OK)):
+                continue
+            # The npm Codex shim is JavaScript; use its native payload instead.
+            if name == "codex" and os.name != "nt" and binary.resolve().suffix == ".js":
+                continue
+            return binary
     return None
 
 
