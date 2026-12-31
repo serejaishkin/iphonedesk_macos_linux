@@ -1067,7 +1067,7 @@ class Window(QWidget):
 
     def receive_screenshot_copy(self, generation, revision, sequence, data):
         if (
-            sys.platform != "darwin"
+            sys.platform not in {"darwin", "linux"}
             or self.closing
             or self.state != "live"
             or not self.engine.current(generation)

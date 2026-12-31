@@ -42,7 +42,7 @@ def _clipboard_changed(mode):
 def watch_clipboard():
     """Track external clipboard changes without reading clipboard contents."""
     global _clipboard_watched
-    if sys.platform != "darwin" or _clipboard_watched:
+    if sys.platform not in {"darwin", "linux"} or _clipboard_watched:
         return
     QGuiApplication.clipboard().changed.connect(_clipboard_changed)
     _clipboard_watched = True
@@ -51,7 +51,7 @@ def watch_clipboard():
 def clipboard_sequence():
     if winclip is not None:
         return winclip.GetClipboardSequenceNumber()
-    if sys.platform == "darwin":
+    if sys.platform in {"darwin", "linux"}:
         with _clipboard_lock:
             return _clipboard_revision
     return 0
@@ -185,7 +185,7 @@ async def make_copy(snapshot, scope, sequence, started):
 
 def publish(copy, hwnd):
     """Publish only if the PC clipboard has not changed since the iPhone copy began."""
-    if sys.platform == "darwin":
+    if sys.platform in {"darwin", "linux"}:
         if not copy.sequence or clipboard_sequence() != copy.sequence or not (copy.text or copy.png):
             return False
         mime = QMimeData()

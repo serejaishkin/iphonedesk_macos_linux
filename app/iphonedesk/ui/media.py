@@ -23,7 +23,7 @@ from support import APP_NAME
 
 PRIVACY = "공유 전에 영상에 개인 정보가 있는지 확인하세요."
 AUDIO_SUPPORTED = sys.platform == "win32"
-CLIPBOARD_SCREENSHOT_SUPPORTED = sys.platform in ("win32", "darwin")
+CLIPBOARD_SCREENSHOT_SUPPORTED = sys.platform in ("win32", "darwin", "linux")
 WAKE_TIP = f"iPhone 화면 깨우기  ·  {'⌘' if sys.platform == 'darwin' else 'Ctrl'}+Shift+H"
 
 
