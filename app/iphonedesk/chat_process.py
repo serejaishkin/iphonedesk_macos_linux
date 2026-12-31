@@ -4,6 +4,7 @@ import json
 import os
 import platform
 import queue
+import signal
 import subprocess
 import threading
 from contextlib import suppress
@@ -19,6 +20,8 @@ if os.name == "nt":
     import win32job
 else:
     pywintypes = win32api = win32con = win32job = None
+
+WIN32_ERRORS = (pywintypes.error,) if pywintypes is not None else ()
 from PySide6.QtCore import QObject, Qt, Signal, Slot
 
 from iphonedesk.chat_options import PROVIDERS
@@ -27,36 +30,52 @@ MAX_LINE = 8 * 1024 * 1024  # Includes a base64 phone screenshot in a tool respo
 
 
 def _npm_binaries(folder):
-    """Run the native package behind the npm launcher, never cmd.exe or a shell script."""
+    """Locate the platform-native Codex payload behind its npm launcher."""
+    machine = platform.machine().lower()
+    if os.name == "nt":
+        arch = "arm64" if machine in ("arm64", "aarch64") else "x64"
+        target = "aarch64-pc-windows-msvc" if arch == "arm64" else "x86_64-pc-windows-msvc"
+        package_name = f"codex-win32-{arch}"
+        suffix = ".exe"
+    elif sys.platform == "darwin":
+        arch = "arm64" if machine in ("arm64", "aarch64") else "x64"
+        target = "aarch64-apple-darwin" if arch == "arm64" else "x86_64-apple-darwin"
+        package_name = f"codex-darwin-{arch}"
+        suffix = ""
+    else:
+        return
     scope = folder / "node_modules" / "@openai"
     package = scope / "codex"
-    targets = [("x64", "x86_64"), ("arm64", "aarch64")]
-    if platform.machine().lower() == "arm64":
-        targets.reverse()
-    for arch, target in targets:
-        name = f"codex-win32-{arch}"
-        for root in (package / "node_modules" / "@openai" / name, scope / name, package):
-            vendor = root / "vendor" / f"{target}-pc-windows-msvc"
-            yield vendor / "bin" / "codex.exe"
-            yield vendor / "codex" / "codex.exe"
+    roots = [package / "node_modules" / "@openai" / package_name, scope / package_name, package]
+    with suppress(OSError, RuntimeError):
+        resolved = (folder / "codex").resolve()
+        roots.extend((resolved.parent.parent, resolved.parent.parent.parent))
+    for root in roots:
+        vendor = root / "vendor" / target
+        yield vendor / "bin" / ("codex" + suffix)
+        yield vendor / ("codex" + suffix)
 
 
 def executable(name):
-    # Windows executable lookup can search the working directory before PATH.
-    folders = [Path(item.strip('"')) for item in os.get_exec_path()]
+    """Find an executable on PATH without invoking a shell or the current directory."""
+    folders = [Path(item.strip('"')) for item in os.get_exec_path() if item]
     folders.append(Path.home() / ".local" / "bin")
-    if npm := os.environ.get("APPDATA"):
+    if os.name == "nt" and (npm := os.environ.get("APPDATA")):
         folders.append(Path(npm) / "npm")
     cwd = Path.cwd().resolve()
     for folder in folders:
-        if not folder.is_absolute() or folder.drive.startswith("\\\\") or folder.resolve() == cwd:
+        try:
+            if not folder.is_absolute() or (os.name == "nt" and folder.drive.startswith("\\\\")) or folder.resolve() == cwd:
+                continue
+        except (OSError, RuntimeError):
             continue
-        binary = folder / (name + ".exe")
-        if binary.is_file():
-            return binary
-        if name == "codex" and (folder / "codex.cmd").is_file():
+        candidates = [folder / (name + ".exe")] if os.name == "nt" else [folder / name]
+        for binary in candidates:
+            if binary.is_file() and (os.name == "nt" or os.access(binary, os.X_OK)):
+                return binary
+        if name == "codex":
             for binary in _npm_binaries(folder):
-                if binary.is_file():
+                if binary.is_file() and (os.name == "nt" or os.access(binary, os.X_OK)):
                     return binary
     return None
 
@@ -104,6 +123,7 @@ class _Server:
         self.outbox = queue.Queue(maxsize=16)
         self.lock = threading.Lock()
         self.job = None
+        self.process_pid = None
         self.closed = False
 
     def stop(self):
@@ -112,8 +132,12 @@ class _Server:
                 return
             self.closed = True
             job, self.job = self.job, None
+            pid, self.process_pid = self.process_pid, None
         if job is not None:
             job.Close()
+        elif os.name != "nt" and pid is not None:
+            with suppress(ProcessLookupError, PermissionError):
+                os.killpg(pid, signal.SIGKILL)
         with suppress(queue.Full):
             self.outbox.put_nowait(None)
 
@@ -126,13 +150,21 @@ class _Server:
             self.stop()
 
     def _exchange(self, process, deliver):
-        job = _own_process(process.pid)
-        with self.lock:
-            if self.closed:
-                job.Close()
-                return
-            self.job = job
-        psutil.Process(process.pid).resume()
+        if os.name == "nt":
+            job = _own_process(process.pid)
+            with self.lock:
+                if self.closed:
+                    job.Close()
+                    return
+                self.job = job
+            psutil.Process(process.pid).resume()
+        else:
+            with self.lock:
+                if self.closed:
+                    with suppress(ProcessLookupError):
+                        os.killpg(process.pid, signal.SIGKILL)
+                    return
+                self.process_pid = process.pid
         threading.Thread(target=self._write, args=(process.stdin,), name="Chat input", daemon=True).start()
         deliver(None)
         while not self.closed and (line := process.stdout.readline(MAX_LINE + 1)):
@@ -157,24 +189,26 @@ class _Server:
                 return
             if self.closed:
                 return
-            with (
-                TemporaryDirectory(prefix="iphonedesk-chat-", ignore_cleanup_errors=True) as cwd,
-                subprocess.Popen(
-                    command,
-                    executable=command[0],
-                    stdin=subprocess.PIPE,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.DEVNULL,
-                    cwd=cwd,
-                    creationflags=subprocess.CREATE_NO_WINDOW | win32con.CREATE_SUSPENDED,
-                ) as process,
-            ):
+            launch = {
+                "stdin": subprocess.PIPE,
+                "stdout": subprocess.PIPE,
+                "stderr": subprocess.DEVNULL,
+            }
+            if os.name == "nt":
+                launch["creationflags"] = subprocess.CREATE_NO_WINDOW | win32con.CREATE_SUSPENDED
+            else:
+                launch["start_new_session"] = True
+            with subprocess.Popen(command, executable=command[0], **launch) as process:
                 try:
                     self._exchange(process, deliver)
                 finally:
                     self.stop()
-                    process.kill()  # Also covers failure to assign the suspended process.
-        except (OSError, ValueError, RuntimeError, psutil.Error, pywintypes.error):
+                    if os.name == "nt":
+                        process.kill()  # Also covers failure to assign the suspended process.
+                    else:
+                        with suppress(ProcessLookupError):
+                            os.killpg(process.pid, signal.SIGKILL)
+        except (OSError, ValueError, RuntimeError, psutil.Error) + WIN32_ERRORS:
             pass  # Never forward local paths, command output or diagnostics into a chat.
         finally:
             with suppress(RuntimeError):  # The window may have already been destroyed.
