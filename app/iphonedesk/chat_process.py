@@ -72,7 +72,17 @@ def _npm_binaries(folder):
 def executable(name):
     """Find an executable on PATH without invoking a shell or the current directory."""
     folders = [Path(item.strip('"')) for item in os.get_exec_path() if item]
-    folders.append(Path.home() / ".local" / "bin")
+    home = Path.home()
+    folders.append(home / ".local" / "bin")
+    if sys.platform == "darwin":
+        folders.extend((
+            Path("/opt/homebrew/bin"),
+            Path("/usr/local/bin"),
+            home / ".npm-global" / "bin",
+            home / ".volta" / "bin",
+        ))
+        for version in (home / ".nvm" / "versions" / "node").glob("*/bin"):
+            folders.append(version)
     if os.name == "nt" and (npm := os.environ.get("APPDATA")):
         folders.append(Path(npm) / "npm")
     cwd = Path.cwd().resolve()
