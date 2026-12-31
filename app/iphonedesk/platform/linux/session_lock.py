@@ -54,6 +54,10 @@ class SessionLockMonitor(QObject):
         if not self._session_path.startswith("/org/freedesktop/login1/session/"):
             return False
 
+        self._subscribe(
+            self._system_bus, _LOGIND[0], _LOGIND[1], "org.freedesktop.login1.Manager",
+            "PrepareForSleep", "_prepare_for_sleep(bool)",
+        )
         if not self._subscribe(
             self._system_bus, _LOGIND[0], self._session_path, _PROPERTIES,
             "PropertiesChanged", "_properties_changed(QString,QVariantMap,QStringList)",
@@ -73,6 +77,11 @@ class SessionLockMonitor(QObject):
             self.locked.emit()
         return True
 
+    @Slot(bool)
+    def _prepare_for_sleep(self, preparing):
+        if preparing:
+            self.locked.emit()
+
     @Slot(str, "QVariantMap", "QStringList")
     def _properties_changed(self, interface, changed, invalidated):
         if interface != _SESSION or "LockedHint" not in changed:
@@ -88,6 +97,7 @@ class SessionLockMonitor(QObject):
     def _start_screensaver_fallback(self):
         if not self._session_bus.isConnected():
             return False
+        before = len(self._subscriptions)
         for service, path, interface in _SCREENSAVERS:
             proxy = QDBusInterface(service, path, interface, self._session_bus)
             if not proxy.isValid():
@@ -103,7 +113,7 @@ class SessionLockMonitor(QObject):
                 "ActiveChanged", "_active_changed(bool)",
             ) and args[0]:
                 self.locked.emit()
-        return bool(self._subscriptions)
+        return len(self._subscriptions) > before
 
     def start(self):
         if self._started:
