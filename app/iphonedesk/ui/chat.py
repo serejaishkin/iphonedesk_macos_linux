@@ -53,7 +53,6 @@ STATUS = {
     "review_timeout": "입력 확인 시간이 지나 AI 작업을 중단했습니다.",
     "review_changed": "화면이나 접근 권한이 바뀌어 AI 작업을 중단했습니다.",
     "missing": "이 PC에 {cli}를 설치하고 로그인해 주세요.",
-    "platform": "macOS 버전에서는 AI 대화 기능을 아직 사용할 수 없습니다.",
     "no_cli": "이 PC에 Codex CLI 또는 Claude Code를 설치한 후 다시 찾아 주세요.",
     "fast_ready": "Fast를 사용할 수 있습니다. 켜기 전까지는 일반 속도를 사용합니다.",
     "fast_unavailable": "현재 모델이나 계정에서는 Fast를 사용할 수 없습니다.",
