@@ -14,8 +14,8 @@ if ! "$PYTHON" -c 'import sys; assert sys.version_info[:2] == (3, 13)' 2>/dev/nu
     exit 1
 fi
 
-if ! "$PYTHON" -c 'import av, cryptography, pymobiledevice3, PySide6' 2>/dev/null; then
-    echo "Missing runtime dependencies. Install the pinned Linux dependencies first:" >&2
+if ! "$PYTHON" -c 'import av, cryptography, pymobiledevice3, PySide6; from PySide6.QtDBus import QDBusConnection' 2>/dev/null; then
+    echo "Missing runtime dependencies or QtDBus support. Install the pinned Linux dependencies first:" >&2
     echo "python -m pip install --require-hashes -r requirements.txt" >&2
     exit 1
 fi
