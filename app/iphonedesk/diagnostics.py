@@ -14,6 +14,7 @@ class Code(StrEnum):
     NOT_REGISTERED = "not_registered"
     NOT_ADDED = "not_added"
     USB_SERVICE = "usb_service"
+    USB_PERMISSION = "usb_permission"
     USB_READ = "usb_read"
     TRUST = "trust_required"
     LOCKED = "unlock_required"

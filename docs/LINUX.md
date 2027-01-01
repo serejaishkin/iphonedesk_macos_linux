@@ -27,7 +27,7 @@ iPhoneDesk uses `pymobiledevice3` through the system `usbmuxd` service. On Linux
    ls -l /var/run/usbmuxd
    ```
 
-6. If the daemon is running but iPhoneDesk finds no phone, check your distribution's `usbmuxd`/udev package rules and reconnect the cable. Do not run iPhoneDesk as root to work around missing USB permissions.
+6. If the daemon is running but iPhoneDesk reports a socket permission error, check the socket owner/group and your distribution's `usbmuxd` package defaults. If it finds no phone, check the udev package rules and reconnect the cable. Log out and back in after changing group membership. Do not run iPhoneDesk as root to work around missing permissions.
 
 A missing or unreachable usbmuxd service is reported separately from an iPhone trust/pairing error. If the service is available but the device is absent, check the cable, USB port, device unlock state, and udev permissions.
 

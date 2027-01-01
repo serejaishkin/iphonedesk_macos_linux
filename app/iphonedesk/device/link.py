@@ -128,8 +128,15 @@ async def usb_devices():
     except ConnectionFailedToUsbmuxdError:
         if sys.platform == "linux":
             raise NotReady(
-                "Служба usbmuxd недоступна. Установите usbmuxd и запустите её: sudo systemctl start usbmuxd.",
+                "usbmuxd 서비스에 연결할 수 없습니다. usbmuxd를 설치하고 시작하세요.",
                 code=Code.USB_SERVICE,
+            ) from None
+        raise
+    except PermissionError:
+        if sys.platform == "linux":
+            raise NotReady(
+                "usbmuxd 소켓 접근 권한이 없습니다. 배포판의 usbmuxd 및 udev 권한 설정을 확인하세요.",
+                code=Code.USB_PERMISSION,
             ) from None
         raise
     return {device_hash(d.serial): d.serial for d in devices if d.connection_type == "USB"}
