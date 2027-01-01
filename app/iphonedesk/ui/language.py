@@ -777,6 +777,12 @@ ENGLISH = {
     "Wi-Fi  ·  PC 네트워크 확인": "Wi-Fi  ·  Check PC network",
     "USB 기기가 바뀌었습니다. 다시 연결하고 새로고침하세요.": "The USB device changed. Reconnect and refresh.",
     "USB 응답이 늦습니다. 잠금을 풀고 다시 찾으세요.": "USB timed out. Unlock your iPhone and retry.",
+    "Linux: usbmuxd를 설치하고 서비스를 시작하세요 (sudo systemctl start usbmuxd).": (
+        "Linux: install usbmuxd and start its service (sudo systemctl start usbmuxd)."
+    ),
+    "Linux: usbmuxd 소켓 접근 권한이 없습니다. 배포판의 usbmuxd/udev 권한 설정을 확인하고 다시 로그인하세요.": (
+        "Linux: access to the usbmuxd socket was denied. Check your distribution’s usbmuxd/udev permissions, then log in again."
+    ),
     "USB 정보를 읽지 못했습니다. Apple 기기 앱을 확인하세요.": "Can’t read the USB device. Check Apple Devices.",
     "추가할 iPhone을 USB로 연결해 주세요.": "Connect the iPhone you want to add by USB.",
     "PC를 iPhone과 같은 공유기에 연결하세요.": "Connect your PC and iPhone to the same router.",
