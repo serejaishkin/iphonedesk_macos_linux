@@ -1390,6 +1390,7 @@ class Window(QWidget):
             # Qt application inactivity is not a screen-lock event.
             return
         if sys.platform.startswith("linux"):
+            monitor = None
             try:
                 from iphonedesk.platform.linux.session_lock import SessionLockMonitor
 
@@ -1401,7 +1402,10 @@ class Window(QWidget):
                     self.wts = True
                 else:
                     monitor.deleteLater()
-            except (ImportError, RuntimeError):
+            except Exception:  # noqa: BLE001 - lock monitoring must fail closed, not crash startup
+                if monitor is not None:
+                    monitor.stop()
+                    monitor.deleteLater()
                 self.wts = False
             return
         if QApplication.platformName() != "windows":
