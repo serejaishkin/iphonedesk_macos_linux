@@ -1395,6 +1395,7 @@ class Window(QWidget):
 
                 monitor = SessionLockMonitor(self)
                 monitor.locked.connect(self.revoke_session)
+                monitor.failed.connect(self.session_monitor_failed)
                 if monitor.start():
                     self._session_app = monitor
                     self.wts = True
@@ -1428,6 +1429,16 @@ class Window(QWidget):
             )
             self.toast(message)
         return self.wts
+
+    def session_monitor_failed(self, reason):
+        monitor = self._session_app
+        self._session_app = None
+        self.wts = False
+        if monitor is not None:
+            monitor.stop()
+            monitor.deleteLater()
+        self.revoke_session()
+        self.toast("Linux: монитор блокировки потерял связь с D-Bus. Трансляция остановлена.")
 
     def revoke_session(self):
         self.session_change += 1

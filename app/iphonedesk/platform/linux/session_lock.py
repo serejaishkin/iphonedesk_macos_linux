@@ -2,7 +2,7 @@
 
 import os
 
-from PySide6.QtCore import QObject, Signal, Slot
+from PySide6.QtCore import QObject, QTimer, Signal, Slot
 from PySide6.QtDBus import QDBusConnection, QDBusInterface, QDBusMessage, QDBusVariant
 
 _LOGIND = ("org.freedesktop.login1", "/org/freedesktop/login1")
@@ -24,6 +24,7 @@ class SessionLockMonitor(QObject):
     """Emit locked when logind or the desktop reports a locked screen."""
 
     locked = Signal()
+    failed = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -32,12 +33,55 @@ class SessionLockMonitor(QObject):
         self._subscriptions = []
         self._started = False
         self._session_path = ""
+        self._watched_services = {self._system_bus: set(), self._session_bus: set()}
+        self._bus_watchers = set()
+        self._failed = False
+        self._health_timer = QTimer(self)
+        self._health_timer.setInterval(5000)
+        self._health_timer.timeout.connect(self._check_buses)
 
     def _subscribe(self, bus, service, path, interface, signal, slot):
         if not bus.connect(service, path, interface, signal, self, slot):
             return False
         self._subscriptions.append((bus, service, path, interface, signal, slot))
         return True
+
+    def _watch_service(self, bus, service, slot):
+        if service in self._watched_services[bus]:
+            return True
+        if bus not in self._bus_watchers:
+            if not bus.connect(
+                "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                "NameOwnerChanged", self, slot,
+            ):
+                return False
+            self._bus_watchers.add(bus)
+        self._watched_services[bus].add(service)
+        return True
+
+    def _check_buses(self):
+        if self._started and (
+            not self._system_bus.isConnected() and self._watched_services[self._system_bus]
+            or not self._session_bus.isConnected() and self._watched_services[self._session_bus]
+        ):
+            self._fail("D-Bus connection lost")
+
+    def _fail(self, reason):
+        if self._failed:
+            return
+        self._failed = True
+        self._health_timer.stop()
+        self.failed.emit(reason)
+
+    @Slot(str, str, str)
+    def _system_name_owner_changed(self, service, old_owner, new_owner):
+        if service in self._watched_services[self._system_bus] and old_owner and not new_owner:
+            self._fail(f"D-Bus service disappeared: {service}")
+
+    @Slot(str, str, str)
+    def _session_name_owner_changed(self, service, old_owner, new_owner):
+        if service in self._watched_services[self._session_bus] and old_owner and not new_owner:
+            self._fail(f"D-Bus service disappeared: {service}")
 
     def _start_logind(self):
         if not self._system_bus.isConnected():
@@ -49,6 +93,8 @@ class SessionLockMonitor(QObject):
             return False
         reply = manager.call("GetSessionByPID", os.getpid())
         if reply.type() != QDBusMessage.MessageType.ReplyMessage or len(reply.arguments()) != 1:
+            return False
+        if not self._watch_service(self._system_bus, _LOGIND[0], "_system_name_owner_changed(QString,QString,QString)"):
             return False
         self._session_path = str(reply.arguments()[0])
         if not self._session_path.startswith("/org/freedesktop/login1/session/"):
@@ -111,8 +157,11 @@ class SessionLockMonitor(QObject):
             if self._subscribe(
                 self._session_bus, service, path, interface,
                 "ActiveChanged", "_active_changed(bool)",
-            ) and args[0]:
-                self.locked.emit()
+            ):
+                if not self._watch_service(self._session_bus, service, "_session_name_owner_changed(QString,QString,QString)"):
+                    return False
+                if args[0]:
+                    self.locked.emit()
         return len(self._subscriptions) > before
 
     def start(self):
@@ -123,11 +172,27 @@ class SessionLockMonitor(QObject):
             self.stop()
         screensaver_ready = self._start_screensaver_fallback()
         self._started = logind_ready or screensaver_ready
+        if self._started:
+            self._health_timer.start()
         return self._started
 
     def stop(self):
+        self._health_timer.stop()
         for bus, service, path, interface, signal, slot in self._subscriptions:
             bus.disconnect(service, path, interface, signal, self, slot)
         self._subscriptions.clear()
+        for bus, slot in (
+            (self._system_bus, "_system_name_owner_changed(QString,QString,QString)"),
+            (self._session_bus, "_session_name_owner_changed(QString,QString,QString)"),
+        ):
+            if bus in self._bus_watchers:
+                bus.disconnect(
+                    "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                    "NameOwnerChanged", self, slot,
+                )
+        self._bus_watchers.clear()
+        for services in self._watched_services.values():
+            services.clear()
         self._session_path = ""
         self._started = False
+        self._failed = False
