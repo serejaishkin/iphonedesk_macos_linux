@@ -33,8 +33,10 @@ class SessionLockMonitor(QObject):
         self._subscriptions = []
         self._started = False
         self._session_path = ""
-        self._watched_services = {self._system_bus: set(), self._session_bus: set()}
-        self._bus_watchers = set()
+        self._system_services = set()
+        self._session_services = set()
+        self._system_watcher = False
+        self._session_watcher = False
         self._failed = False
         self._health_timer = QTimer(self)
         self._health_timer.setInterval(5000)
@@ -47,23 +49,24 @@ class SessionLockMonitor(QObject):
         return True
 
     def _watch_service(self, bus, service, slot):
-        if service in self._watched_services[bus]:
+        services = self._system_services if bus is self._system_bus else self._session_services
+        if service in services:
             return True
-        if bus not in self._bus_watchers:
+        watcher_name = "_system_watcher" if bus is self._system_bus else "_session_watcher"
+        if not getattr(self, watcher_name):
             if not bus.connect(
                 "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
                 "NameOwnerChanged", self, slot,
             ):
                 return False
-            self._bus_watchers.add(bus)
-        self._watched_services[bus].add(service)
+            setattr(self, watcher_name, True)
+        services.add(service)
         return True
 
     def _check_buses(self):
-        if self._started and (
-            not self._system_bus.isConnected() and self._watched_services[self._system_bus]
-            or not self._session_bus.isConnected() and self._watched_services[self._session_bus]
-        ):
+        system_lost = bool(self._system_services) and not self._system_bus.isConnected()
+        session_lost = bool(self._session_services) and not self._session_bus.isConnected()
+        if self._started and (system_lost or session_lost):
             self._fail("D-Bus connection lost")
 
     def _fail(self, reason):
@@ -75,12 +78,12 @@ class SessionLockMonitor(QObject):
 
     @Slot(str, str, str)
     def _system_name_owner_changed(self, service, old_owner, new_owner):
-        if service in self._watched_services[self._system_bus] and old_owner and not new_owner:
+        if service in self._system_services and old_owner and not new_owner:
             self._fail(f"D-Bus service disappeared: {service}")
 
     @Slot(str, str, str)
     def _session_name_owner_changed(self, service, old_owner, new_owner):
-        if service in self._watched_services[self._session_bus] and old_owner and not new_owner:
+        if service in self._session_services and old_owner and not new_owner:
             self._fail(f"D-Bus service disappeared: {service}")
 
     def _start_logind(self):
@@ -174,6 +177,8 @@ class SessionLockMonitor(QObject):
         self._started = logind_ready or screensaver_ready
         if self._started:
             self._health_timer.start()
+        else:
+            self.stop()
         return self._started
 
     def stop(self):
@@ -181,18 +186,20 @@ class SessionLockMonitor(QObject):
         for bus, service, path, interface, signal, slot in self._subscriptions:
             bus.disconnect(service, path, interface, signal, self, slot)
         self._subscriptions.clear()
-        for bus, slot in (
-            (self._system_bus, "_system_name_owner_changed(QString,QString,QString)"),
-            (self._session_bus, "_session_name_owner_changed(QString,QString,QString)"),
-        ):
-            if bus in self._bus_watchers:
-                bus.disconnect(
-                    "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
-                    "NameOwnerChanged", self, slot,
-                )
-        self._bus_watchers.clear()
-        for services in self._watched_services.values():
-            services.clear()
+        if self._system_watcher:
+            self._system_bus.disconnect(
+                "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                "NameOwnerChanged", self, "_system_name_owner_changed(QString,QString,QString)",
+            )
+        if self._session_watcher:
+            self._session_bus.disconnect(
+                "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                "NameOwnerChanged", self, "_session_name_owner_changed(QString,QString,QString)",
+            )
+        self._system_watcher = False
+        self._session_watcher = False
+        self._system_services.clear()
+        self._session_services.clear()
         self._session_path = ""
         self._started = False
         self._failed = False
