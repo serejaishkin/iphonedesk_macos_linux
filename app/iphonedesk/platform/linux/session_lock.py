@@ -83,7 +83,7 @@ class SessionLockMonitor(QObject):
 
     @Slot(str, str, str)
     def _session_name_owner_changed(self, service, old_owner, new_owner):
-        if service in self._session_services and old_owner and not new_owner:
+        if service in self._session_services and old_owner and old_owner != new_owner:
             self._fail(f"D-Bus service disappeared: {service}")
 
     def _start_logind(self):
