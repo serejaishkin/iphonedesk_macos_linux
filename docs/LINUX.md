@@ -37,4 +37,4 @@ A missing or unreachable usbmuxd service is reported separately from an iPhone t
 - Wi-Fi pairing is disabled on Linux until a supported OS secret-storage backend is implemented.
 - iPhone audio playback is not enabled on Linux.
 - Clipboard integration depends on the active Qt platform backend (X11 or Wayland).
-- Screen-lock handling depends on logind or a supported desktop ScreenSaver D-Bus service.
+- Screen-lock handling depends on logind or a supported desktop ScreenSaver D-Bus service. If its D-Bus connection or service disappears during sharing, iPhoneDesk stops the share; restore the service and start sharing again.
